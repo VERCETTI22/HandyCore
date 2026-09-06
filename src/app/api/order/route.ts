@@ -206,14 +206,17 @@ export async function POST(request: Request) {
   rows.push({ label: "Photos", value: `${attachments.length} attached` });
 
   // --- delivery -----------------------------------------------------
-  const apiKey = process.env.RESEND_API_KEY;
-  const to = process.env.ORDER_TO_EMAIL || "info@handycore.co";
-  const from = process.env.ORDER_FROM_EMAIL || "HandyCore Orders <orders@handycore.co>";
+  // Email and Telegram go out together and are independent: one failing must
+  // never cost the other, and the order counts as delivered if either lands.
+  const [emailResult, telegramResult] = await Promise.all([
+    sendEmail({ subject, title, subtitle, rows, attachments, replyTo: email }),
+    sendTelegram({ title, subtitle, rows, attachments }),
+  ]);
 
-  if (!apiKey) {
-    // Email not configured yet — never drop the order silently.
+  if (emailResult === "skipped" && telegramResult === "skipped") {
+    // Nothing configured yet — never drop the order silently.
     console.warn(
-      "[order] RESEND_API_KEY not set — order NOT emailed. Summary:",
+      "[order] no delivery channel configured — order NOT sent. Summary:",
       JSON.stringify({
         mode: isCustom ? "custom" : "catalog",
         title,
@@ -227,31 +230,139 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, delivered: false });
   }
 
+  if (emailResult === "sent" || telegramResult === "sent") {
+    return NextResponse.json({
+      ok: true,
+      delivered: true,
+      channels: { email: emailResult, telegram: telegramResult },
+    });
+  }
+
+  return NextResponse.json(
+    { error: "We couldn't send your request. Please call us instead." },
+    { status: 502 },
+  );
+}
+
+/* ---- delivery channels -------------------------------------------- */
+type Delivery = "sent" | "skipped" | "failed";
+type Attachment = { filename: string; content: string };
+
+async function sendEmail({
+  subject,
+  title,
+  subtitle,
+  rows,
+  attachments,
+  replyTo,
+}: {
+  subject: string;
+  title: string;
+  subtitle: string;
+  rows: Row[];
+  attachments: Attachment[];
+  replyTo: string;
+}): Promise<Delivery> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return "skipped";
+
+  const to = process.env.ORDER_TO_EMAIL || "info@handycore.co";
+  const from = process.env.ORDER_FROM_EMAIL || "HandyCore Orders <orders@handycore.co>";
+
   try {
     const { Resend } = await import("resend");
     const resend = new Resend(apiKey);
     const { error } = await resend.emails.send({
       from,
       to,
-      replyTo: email,
+      replyTo,
       subject,
       html: buildHtml(title, subtitle, rows),
       attachments,
     });
     if (error) {
       console.error("[order] Resend error:", error);
-      return NextResponse.json(
-        { error: "We couldn't send your request. Please call us instead." },
-        { status: 502 },
-      );
+      return "failed";
     }
-    return NextResponse.json({ ok: true, delivered: true });
+    return "sent";
   } catch (err) {
-    console.error("[order] send failed:", err);
-    return NextResponse.json(
-      { error: "We couldn't send your request. Please call us instead." },
-      { status: 502 },
-    );
+    console.error("[order] email failed:", err);
+    return "failed";
+  }
+}
+
+/**
+ * Pushes the same order into a Telegram chat or channel. Both env vars must be
+ * present or the channel is simply skipped, so the site keeps working before
+ * the bot is set up. Photos follow the text as an album and are best-effort:
+ * the details are what matter, and they are already in the email too.
+ */
+async function sendTelegram({
+  title,
+  subtitle,
+  rows,
+  attachments,
+}: {
+  title: string;
+  subtitle: string;
+  rows: Row[];
+  attachments: Attachment[];
+}): Promise<Delivery> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) return "skipped";
+
+  const api = `https://api.telegram.org/bot${token}`;
+  try {
+    const res = await fetch(`${api}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: buildTelegramText(title, subtitle, rows),
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+      }),
+    });
+    if (!res.ok) {
+      console.error(
+        "[order] Telegram error:",
+        res.status,
+        await res.text().catch(() => ""),
+      );
+      return "failed";
+    }
+
+    if (attachments.length > 0) {
+      try {
+        const form = new FormData();
+        form.append("chat_id", chatId);
+        form.append(
+          "media",
+          JSON.stringify(
+            attachments.map((_, i) => ({ type: "photo", media: `attach://p${i}` })),
+          ),
+        );
+        attachments.forEach((a, i) => {
+          const bytes = Buffer.from(a.content, "base64");
+          form.append(`p${i}`, new Blob([new Uint8Array(bytes)]), a.filename);
+        });
+        const photoRes = await fetch(`${api}/sendMediaGroup`, {
+          method: "POST",
+          body: form,
+        });
+        if (!photoRes.ok) {
+          console.error("[order] Telegram photos failed:", photoRes.status);
+        }
+      } catch (err) {
+        console.error("[order] Telegram photos failed:", err);
+      }
+    }
+
+    return "sent";
+  } catch (err) {
+    console.error("[order] Telegram failed:", err);
+    return "failed";
   }
 }
 
@@ -310,6 +421,30 @@ function buildHtml(title: string, subtitle: string, rows: Row[]): string {
       ${rows.map((r) => rowHtml(r.label, r.value)).join("")}
     </table>
   </div>`;
+}
+
+/**
+ * Telegram's HTML mode understands only a handful of tags, so everything the
+ * customer typed is escaped and the message is capped below Telegram's 4096
+ * character limit.
+ */
+function buildTelegramText(title: string, subtitle: string, rows: Row[]): string {
+  const lines = [
+    `🔔 <b>${escapeTg(title)}</b>`,
+    `<i>${escapeTg(subtitle)}</i>`,
+    "",
+    ...rows.map((r) =>
+      /^https?:\/\//.test(r.value)
+        ? `<b>${escapeTg(r.label)}:</b> <a href="${escapeTg(r.value)}">Open in Maps</a>`
+        : `<b>${escapeTg(r.label)}:</b> ${escapeTg(r.value)}`,
+    ),
+  ];
+  const text = lines.join("\n");
+  return text.length > 4000 ? `${text.slice(0, 3990)}…` : text;
+}
+
+function escapeTg(str: string): string {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function escapeHtml(str: string): string {
