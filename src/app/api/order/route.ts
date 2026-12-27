@@ -7,6 +7,9 @@ import {
   type PackageId,
 } from "@/lib/order-catalog";
 import { business } from "@/lib/content";
+import { hasDatabase } from "@/lib/server/db";
+import { saveOrder, type NewOrder } from "@/lib/server/orders";
+import { withinRateLimit } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -28,7 +31,8 @@ const CALL_US = `Please call or text us at ${business.phoneDisplay}.`;
 /*  Best-effort rate limit (per serverless instance, in memory).       */
 /*  Generous enough that a real customer never hits it, but a burst of  */
 /*  bot submissions from one IP gets throttled. Honeypot is the main    */
-/*  bot filter; this is a second, cheap layer.                          */
+/*  bot filter; this is a second, cheap layer. With a database, the     */
+/*  same limit is also shared across instances (see POST).              */
 /* ------------------------------------------------------------------ */
 const RL_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const RL_MAX = 6; // requests per window per IP
@@ -55,8 +59,19 @@ function clientIp(request: Request): string {
   return request.headers.get("x-real-ip") || "unknown";
 }
 
+/** The shared limit. A database outage must not stop customers from ordering. */
+async function isRateLimitedEverywhere(ip: string): Promise<boolean> {
+  if (!hasDatabase()) return false;
+  try {
+    return !(await withinRateLimit(`order:${ip}`, RL_MAX, RL_WINDOW_MS / 1000));
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
-  if (isRateLimited(clientIp(request))) {
+  const ip = clientIp(request);
+  if (isRateLimited(ip) || (await isRateLimitedEverywhere(ip))) {
     return NextResponse.json(
       { error: "Too many requests. Please try again in a few minutes." },
       { status: 429 },
@@ -143,6 +158,7 @@ export async function POST(request: Request) {
   let title: string;
   let subtitle: string;
   const rows: Row[] = [];
+  let job: Pick<NewOrder, "quantity" | "timing" | "estimateCents"> = {};
 
   if (isCustom) {
     if (description.length < 5) {
@@ -169,12 +185,15 @@ export async function POST(request: Request) {
     const estimate = estimateFor(task, quantity, pkg);
     const pkgName = packages.find((p) => p.id === pkg)?.name ?? pkg;
 
+    const quantityText = `${quantity} ${task.unit}${quantity > 1 ? "s" : ""}`;
+    job = { quantity: quantityText, timing: pkgName, estimateCents: estimate * 100 };
+
     subject = `New service request — ${task.title}`;
     title = task.title;
     subtitle = category.title;
     rows.push(
       { label: "Includes", value: task.includes.join(" · ") },
-      { label: "Quantity", value: `${quantity} ${task.unit}${quantity > 1 ? "s" : ""}` },
+      { label: "Quantity", value: quantityText },
       { label: "Timing", value: pkgName },
       { label: "Estimate", value: `from ${formatCad(estimate)} (indicative)` },
     );
@@ -216,22 +235,38 @@ export async function POST(request: Request) {
   rows.push({ label: "Photos", value: `${attachments.length} attached` });
 
   // --- delivery -----------------------------------------------------
-  // Email and Telegram go out together and are independent: one failing must
-  // never cost the other, and the order counts as delivered if either lands.
-  const [emailResult, telegramResult] = await Promise.all([
+  // The admin panel, email and Telegram are independent: one failing must never
+  // cost the others, and the order counts as delivered if any of them lands.
+  const [savedResult, emailResult, telegramResult] = await Promise.all([
+    saveOrder(
+      {
+        ...job,
+        title,
+        category: subtitle,
+        description,
+        contactName,
+        phone,
+        email,
+        address,
+        lat,
+        lng,
+        preferredTime: whenText,
+      },
+      attachments,
+    ),
     withTimeout(
       sendEmail({ subject, title, subtitle, rows, attachments, replyTo: email }),
     ),
     sendTelegram({ title, subtitle, rows, attachments }),
   ]);
 
-  if (emailResult === "sent" || telegramResult === "sent") {
+  if ([savedResult, emailResult, telegramResult].includes("sent")) {
     return NextResponse.json({ ok: true, delivered: true });
   }
 
-  if (emailResult === "skipped" && telegramResult === "skipped") {
+  if ([savedResult, emailResult, telegramResult].every((r) => r === "skipped")) {
     console.error(
-      "[order] NOT delivered: set RESEND_API_KEY, or TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.",
+      "[order] NOT delivered: set DATABASE_URL, RESEND_API_KEY, or TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.",
     );
     // `next dev` has no channels set up, so let the whole flow be tried there.
     // Anywhere else the customer must never see success for a lost order.

@@ -1,0 +1,42 @@
+import { cookies } from "next/headers";
+import * as z from "zod";
+import { isBot, recordVisit, sourceOf } from "@/lib/server/analytics";
+import { SESSION_COOKIE } from "@/lib/server/auth";
+import { hasDatabase } from "@/lib/server/db";
+import { clientIp, withinRateLimit } from "@/lib/server/rate-limit";
+
+const visit = z.object({
+  path: z.string().regex(/^\/[\w\-/]{0,100}$/),
+  referrer: z.string().max(2000),
+  utm: z.string().max(100),
+});
+
+const done = () => new Response(null, { status: 204 });
+
+/** Counts one page view. Always answers 204: visitors never see analytics fail. */
+export async function POST(request: Request) {
+  const { headers } = request;
+  const host = headers.get("host") ?? "";
+  const userAgent = headers.get("user-agent") ?? "";
+  if (!hasDatabase() || isBot(userAgent)) return done();
+  if (headers.get("sec-fetch-site") !== "same-origin") return done();
+  if ((await cookies()).has(SESSION_COOKIE)) return done(); // don't count ourselves
+
+  try {
+    const raw = await request.text();
+    if (raw.length > 3000) return done();
+    const body = visit.safeParse(JSON.parse(raw));
+    if (!body.success) return done();
+    const ip = clientIp(headers);
+    if (!(await withinRateLimit(`visit:${ip}`, 120, 600))) return done();
+    await recordVisit({
+      path: body.data.path,
+      source: sourceOf(body.data.utm, body.data.referrer, host),
+      userAgent,
+      ip,
+    });
+  } catch (err) {
+    console.error("[visit] not recorded:", (err as { code?: string }).code ?? "invalid request");
+  }
+  return done();
+}

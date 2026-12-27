@@ -82,6 +82,11 @@ export default function PrivacyPage() {
                 <strong>not</strong> collect payment card details, banking
                 information, or government identifiers on this website.
               </P>
+              <P>
+                We also count visits to our own pages: the page viewed, the site
+                or campaign that led to it, and the type of device. See
+                &ldquo;Cookies and tracking&rdquo; below.
+              </P>
             </Section>
 
             <Section title="3. How we use your information">
@@ -128,6 +133,7 @@ export default function PrivacyPage() {
               <UL
                 items={[
                   "Vercel — website hosting. Requests may be processed on servers located in the United States.",
+                  "Supabase — database hosting, used to store your request, photos and invoices. Our database is located in Canada.",
                   "Resend — email delivery, used to send your request to our business inbox. May process data in the United States.",
                   "Telegram — messaging, used to send your request, including your contact details, address and photos, to our team. Telegram may process data outside Canada.",
                   "Cloudflare — domain name (DNS) management and security.",
@@ -149,7 +155,14 @@ export default function PrivacyPage() {
               <P>
                 This website does <strong>not</strong> use advertising cookies or
                 third-party tracking, and we do not run analytics that profile
-                you. Our hosting and security providers may use minimal, essential
+                you. We count visits ourselves, without cookies. To avoid counting
+                the same person twice in one day, we turn the IP address and
+                browser type into an anonymous code using a random key that is
+                deleted when the next day&apos;s first visit arrives. We do not
+                store the IP address with visits. While you fill in the order form,
+                the text you type is kept in your browser&apos;s session storage
+                until you send the request or close the tab; photos are not kept.
+                Our hosting and security providers may use minimal, essential
                 technical storage needed to load the site securely and reliably.
               </P>
             </Section>
@@ -168,8 +181,9 @@ export default function PrivacyPage() {
                 We keep your request information only for as long as we need it to
                 provide the service and for a reasonable period afterward for our
                 records and any legal or tax obligations, after which we delete or
-                anonymize it. Requests are stored in our business email inbox and
-                in a private Telegram chat.
+                anonymize it. Requests are stored in our private database, in our
+                business email inbox and in a private Telegram chat. Visit counts
+                are deleted after about 13 months.
               </P>
             </Section>
 
