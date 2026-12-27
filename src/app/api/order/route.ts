@@ -6,35 +6,23 @@ import {
   packages,
   type PackageId,
 } from "@/lib/order-catalog";
+import { business } from "@/lib/content";
 
 export const runtime = "nodejs";
 
-type IncomingPhoto = { name?: string; type?: string; dataUrl?: string };
-type IncomingOrder = {
-  mode?: string;
-  categorySlug?: string;
-  taskTitle?: string;
-  quantity?: number;
-  package?: string;
-  description?: string;
-  contactName?: string;
-  phone?: string;
-  email?: string;
-  address?: string;
-  lat?: number | null;
-  lng?: number | null;
-  dates?: string[];
-  timeFrom?: string;
-  timeTo?: string;
-  photos?: IncomingPhoto[];
-  hp?: string; // honeypot
-};
+/** Untrusted JSON: every field is checked before use, whatever its type. */
+type IncomingOrder = Record<string, unknown>;
 
-type Row = { label: string; value: string };
+/** `href` is only ever set by our own code, never from customer input. */
+type Row = { label: string; value: string; href?: string };
 
 const ALLOWED_IMAGE = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTOS = 5;
-const MAX_TOTAL_BASE64 = 9 * 1024 * 1024; // ~9MB of base64 across all photos
+// Vercel rejects request bodies over 4.5MB before this code runs, so stay under
+// it: past this size the customer gets our explanation, not a platform error.
+const MAX_BODY_BYTES = 4.4 * 1024 * 1024;
+const DELIVERY_TIMEOUT_MS = 15_000;
+const CALL_US = `Please call or text us at ${business.phoneDisplay}.`;
 
 /* ------------------------------------------------------------------ */
 /*  Best-effort rate limit (per serverless instance, in memory).       */
@@ -49,14 +37,16 @@ const rlHits = new Map<string, number[]>();
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
   const recent = (rlHits.get(ip) ?? []).filter((t) => now - t < RL_WINDOW_MS);
-  recent.push(now);
+  const limited = recent.length >= RL_MAX;
+  // blocked hits aren't stored, so a flood can't grow the list without bound
+  if (!limited) recent.push(now);
   rlHits.set(ip, recent);
   if (rlHits.size > 5000) {
     for (const [key, times] of rlHits) {
       if (times.every((t) => now - t >= RL_WINDOW_MS)) rlHits.delete(key);
     }
   }
-  return recent.length > RL_MAX;
+  return limited;
 }
 
 function clientIp(request: Request): string {
@@ -73,42 +63,66 @@ export async function POST(request: Request) {
     );
   }
 
+  // Requiring JSON also stops other sites from posting here with a plain form.
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("application/json")) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 415 });
+  }
+
+  const tooLarge = () =>
+    NextResponse.json(
+      { error: "Photos are too large. Please remove one and try again." },
+      { status: 413 },
+    );
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return tooLarge();
+
   let body: IncomingOrder;
   try {
-    body = (await request.json()) as IncomingOrder;
+    const raw = await request.text();
+    if (Buffer.byteLength(raw) > MAX_BODY_BYTES) return tooLarge();
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("not an object");
+    }
+    body = parsed as IncomingOrder;
   } catch {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  // Honeypot: a bot filled the hidden field — accept silently, send nothing.
-  if (body.hp && body.hp.trim() !== "") {
-    return NextResponse.json({ ok: true, delivered: false });
+  // Honeypot: something filled the field people can't see. Answer with an error
+  // rather than a fake success, so a customer whose browser autofilled it still
+  // learns the request didn't go through.
+  if (text(body.hp, 200) !== "") {
+    return NextResponse.json(
+      { error: `We couldn't send your request. ${CALL_US}` },
+      { status: 400 },
+    );
   }
 
   const isCustom = body.mode === "custom";
 
   // --- shared: contact ----------------------------------------------
-  const contactName = (body.contactName ?? "").trim().slice(0, 120);
-  const phone = (body.phone ?? "").trim().slice(0, 40);
-  const email = (body.email ?? "").trim().slice(0, 160);
+  const contactName = text(body.contactName, 120);
+  const phone = text(body.phone, 40);
+  const email = text(body.email, 160);
   if (!contactName || !isValidPhone(phone) || !isValidEmail(email)) {
     return NextResponse.json(
       { error: "Please include your name, phone and email." },
       { status: 400 },
     );
   }
-  const description = (body.description ?? "").trim().slice(0, 2000);
+  const description = text(body.description, 2000);
 
   // --- shared: location -----------------------------------------------
-  const address = (body.address ?? "").trim().slice(0, 200);
+  const address = text(body.address, 200);
   if (address.length < 5) {
     return NextResponse.json(
       { error: "Please include the job address." },
       { status: 400 },
     );
   }
-  const lat = typeof body.lat === "number" && isFinite(body.lat) ? body.lat : null;
-  const lng = typeof body.lng === "number" && isFinite(body.lng) ? body.lng : null;
+  const lat = coordinate(body.lat, 90);
+  const lng = coordinate(body.lng, 180);
   const mapLink =
     lat !== null && lng !== null
       ? `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`
@@ -117,11 +131,11 @@ export async function POST(request: Request) {
   // --- shared: preferred date/time ------------------------------------
   const dates = Array.isArray(body.dates)
     ? body.dates
-        .filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d))
+        .filter(isIsoDate)
         .slice(0, 6)
     : [];
-  const timeFrom = /^\d{2}:\d{2}$/.test(body.timeFrom ?? "") ? body.timeFrom! : "";
-  const timeTo = /^\d{2}:\d{2}$/.test(body.timeTo ?? "") ? body.timeTo! : "";
+  const timeFrom = clockTime(body.timeFrom);
+  const timeTo = clockTime(body.timeTo);
   const whenText = formatWhen(dates, timeFrom, timeTo);
 
   // --- task-specific bits -------------------------------------------
@@ -142,7 +156,7 @@ export async function POST(request: Request) {
     subtitle = "Something else on the list";
     rows.push({ label: "Details", value: description });
   } else {
-    const category = body.categorySlug ? getCategory(body.categorySlug) : undefined;
+    const category = getCategory(text(body.categorySlug, 80));
     if (!category) {
       return NextResponse.json({ error: "Unknown service category." }, { status: 400 });
     }
@@ -169,7 +183,7 @@ export async function POST(request: Request) {
 
   // --- shared: location + timing rows -------------------------------
   rows.push({ label: "Address", value: address });
-  if (mapLink) rows.push({ label: "Map", value: mapLink });
+  if (mapLink) rows.push({ label: "Map", value: "Open in Maps", href: mapLink });
   if (whenText) rows.push({ label: "When", value: whenText });
 
   // --- shared: contact rows -----------------------------------------
@@ -180,27 +194,23 @@ export async function POST(request: Request) {
   );
 
   // --- shared: photos -----------------------------------------------
-  const photos = Array.isArray(body.photos) ? body.photos.slice(0, MAX_PHOTOS) : [];
-  let totalBase64 = 0;
-  const attachments: { filename: string; content: string }[] = [];
+  const photos: unknown[] = Array.isArray(body.photos)
+    ? body.photos.slice(0, MAX_PHOTOS)
+    : [];
+  const attachments: Attachment[] = [];
   for (const [i, photo] of photos.entries()) {
-    if (!photo?.dataUrl || typeof photo.dataUrl !== "string") continue;
-    const match = /^data:([^;]+);base64,(.+)$/.exec(photo.dataUrl);
+    const { name, dataUrl } = (photo ?? {}) as { name?: unknown; dataUrl?: unknown };
+    if (typeof dataUrl !== "string") continue;
+    const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
     if (!match) continue;
-    const mime = match[1];
-    const base64 = match[2];
-    if (!ALLOWED_IMAGE.includes(mime)) continue;
-    totalBase64 += base64.length;
-    if (totalBase64 > MAX_TOTAL_BASE64) {
-      return NextResponse.json(
-        { error: "Photos are too large. Please remove one and try again." },
-        { status: 413 },
-      );
-    }
+    const [, mime, base64] = match;
+    // trust the file's own signature, not the type the sender claims
+    if (!ALLOWED_IMAGE.includes(mime) || sniffImage(base64) !== mime) continue;
     const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
     attachments.push({
-      filename: sanitizeName(photo.name, i, ext),
+      filename: sanitizeName(text(name, 200), i, ext),
       content: base64,
+      mime,
     });
   }
   rows.push({ label: "Photos", value: `${attachments.length} attached` });
@@ -209,44 +219,52 @@ export async function POST(request: Request) {
   // Email and Telegram go out together and are independent: one failing must
   // never cost the other, and the order counts as delivered if either lands.
   const [emailResult, telegramResult] = await Promise.all([
-    sendEmail({ subject, title, subtitle, rows, attachments, replyTo: email }),
+    withTimeout(
+      sendEmail({ subject, title, subtitle, rows, attachments, replyTo: email }),
+    ),
     sendTelegram({ title, subtitle, rows, attachments }),
   ]);
 
-  if (emailResult === "skipped" && telegramResult === "skipped") {
-    // Nothing configured yet — never drop the order silently.
-    console.warn(
-      "[order] no delivery channel configured — order NOT sent. Summary:",
-      JSON.stringify({
-        mode: isCustom ? "custom" : "catalog",
-        title,
-        contactName,
-        phone,
-        email,
-        description: description || "(none)",
-        photoCount: attachments.length,
-      }),
-    );
-    return NextResponse.json({ ok: true, delivered: false });
+  if (emailResult === "sent" || telegramResult === "sent") {
+    return NextResponse.json({ ok: true, delivered: true });
   }
 
-  if (emailResult === "sent" || telegramResult === "sent") {
-    return NextResponse.json({
-      ok: true,
-      delivered: true,
-      channels: { email: emailResult, telegram: telegramResult },
-    });
+  if (emailResult === "skipped" && telegramResult === "skipped") {
+    console.error(
+      "[order] NOT delivered: set RESEND_API_KEY, or TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.",
+    );
+    // `next dev` has no channels set up, so let the whole flow be tried there.
+    // Anywhere else the customer must never see success for a lost order.
+    if (process.env.NODE_ENV === "development") {
+      return NextResponse.json({ ok: true, delivered: false });
+    }
   }
 
   return NextResponse.json(
-    { error: "We couldn't send your request. Please call us instead." },
+    { error: `We couldn't send your request. ${CALL_US}` },
     { status: 502 },
   );
 }
 
 /* ---- delivery channels -------------------------------------------- */
 type Delivery = "sent" | "skipped" | "failed";
-type Attachment = { filename: string; content: string };
+type Attachment = { filename: string; content: string; mime: string };
+
+/** A channel that hangs must not leave the customer on "Sending…" forever. */
+async function withTimeout(delivery: Promise<Delivery>): Promise<Delivery> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<Delivery>((resolve) => {
+    timer = setTimeout(() => {
+      console.error("[order] email timed out");
+      resolve("failed");
+    }, DELIVERY_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([delivery, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function sendEmail({
   subject,
@@ -278,7 +296,7 @@ async function sendEmail({
       replyTo,
       subject,
       html: buildHtml(title, subtitle, rows),
-      attachments,
+      attachments: attachments.map(({ filename, content }) => ({ filename, content })),
     });
     if (error) {
       console.error("[order] Resend error:", error);
@@ -323,6 +341,7 @@ async function sendTelegram({
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
       }),
+      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
     });
     if (!res.ok) {
       console.error(
@@ -337,19 +356,26 @@ async function sendTelegram({
       try {
         const form = new FormData();
         form.append("chat_id", chatId);
-        form.append(
-          "media",
-          JSON.stringify(
-            attachments.map((_, i) => ({ type: "photo", media: `attach://p${i}` })),
-          ),
+        const files = attachments.map(
+          (a) => new Blob([Buffer.from(a.content, "base64")], { type: a.mime }),
         );
-        attachments.forEach((a, i) => {
-          const bytes = Buffer.from(a.content, "base64");
-          form.append(`p${i}`, new Blob([new Uint8Array(bytes)]), a.filename);
-        });
-        const photoRes = await fetch(`${api}/sendMediaGroup`, {
+        // an album needs at least two items, so a lone photo has its own method
+        const single = files.length === 1;
+        if (single) {
+          form.append("photo", files[0], attachments[0].filename);
+        } else {
+          form.append(
+            "media",
+            JSON.stringify(
+              files.map((_, i) => ({ type: "photo", media: `attach://p${i}` })),
+            ),
+          );
+          files.forEach((f, i) => form.append(`p${i}`, f, attachments[i].filename));
+        }
+        const photoRes = await fetch(`${api}/${single ? "sendPhoto" : "sendMediaGroup"}`, {
           method: "POST",
           body: form,
+          signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
         });
         if (!photoRes.ok) {
           console.error("[order] Telegram photos failed:", photoRes.status);
@@ -367,6 +393,30 @@ async function sendTelegram({
 }
 
 /* ---- helpers ------------------------------------------------------ */
+function text(v: unknown, max: number): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+function coordinate(v: unknown, limit: number): number | null {
+  return typeof v === "number" && Math.abs(v) <= limit ? v : null;
+}
+function isIsoDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  // rejects days that don't exist, such as 2026-02-31
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+}
+function clockTime(v: unknown): string {
+  return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "";
+}
+function sniffImage(base64: string): string | null {
+  const head = Buffer.from(base64.slice(0, 16), "base64");
+  if (head.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "image/jpeg";
+  if (head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "image/png";
+  if (head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  return null;
+}
 function isValidEmail(v: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 }
@@ -395,15 +445,15 @@ function formatWhen(dates: string[], from: string, to: string): string {
   const window = from && to ? ` · ${fmtTime(from)}–${fmtTime(to)}` : "";
   return days + window;
 }
-function sanitizeName(name: string | undefined, i: number, ext: string): string {
+function sanitizeName(name: string, i: number, ext: string): string {
   const base = (name || `photo-${i + 1}`).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 60);
   return /\.(jpe?g|png|webp)$/i.test(base) ? base : `${base}.${ext}`;
 }
 
 function buildHtml(title: string, subtitle: string, rows: Row[]): string {
-  const rowHtml = (label: string, value: string) => {
-    const cell = /^https?:\/\//.test(value)
-      ? `<a href="${escapeHtml(value)}" style="color:#c88f00;font-weight:600">Open in Maps</a>`
+  const rowHtml = ({ label, value, href }: Row) => {
+    const cell = href
+      ? `<a href="${escapeHtml(href)}" style="color:#c88f00;font-weight:600">${escapeHtml(value)}</a>`
       : escapeHtml(value);
     return `<tr><td style="padding:6px 14px 6px 0;color:#6b6b6b;font-size:13px;white-space:nowrap;vertical-align:top">${escapeHtml(
       label,
@@ -418,33 +468,36 @@ function buildHtml(title: string, subtitle: string, rows: Row[]): string {
       <div style="font-size:20px;font-weight:800;margin-top:4px">${escapeHtml(title)}</div>
     </div>
     <table style="width:100%;border-collapse:collapse;margin-top:16px">
-      ${rows.map((r) => rowHtml(r.label, r.value)).join("")}
+      ${rows.map(rowHtml).join("")}
     </table>
   </div>`;
 }
 
 /**
  * Telegram's HTML mode understands only a handful of tags, so everything the
- * customer typed is escaped and the message is capped below Telegram's 4096
- * character limit.
+ * customer typed is escaped. The 4096 character limit counts the text after
+ * parsing, and the field caps above keep it well below that. Never cut the
+ * escaped string: a split tag or entity makes Telegram reject the message.
  */
 function buildTelegramText(title: string, subtitle: string, rows: Row[]): string {
-  const lines = [
+  return [
     `🔔 <b>${escapeTg(title)}</b>`,
     `<i>${escapeTg(subtitle)}</i>`,
     "",
-    ...rows.map((r) =>
-      /^https?:\/\//.test(r.value)
-        ? `<b>${escapeTg(r.label)}:</b> <a href="${escapeTg(r.value)}">Open in Maps</a>`
-        : `<b>${escapeTg(r.label)}:</b> ${escapeTg(r.value)}`,
+    ...rows.map(({ label, value, href }) =>
+      href
+        ? `<b>${escapeTg(label)}:</b> <a href="${escapeTg(href)}">${escapeTg(value)}</a>`
+        : `<b>${escapeTg(label)}:</b> ${escapeTg(value)}`,
     ),
-  ];
-  const text = lines.join("\n");
-  return text.length > 4000 ? `${text.slice(0, 3990)}…` : text;
+  ].join("\n");
 }
 
 function escapeTg(str: string): string {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function escapeHtml(str: string): string {
