@@ -6,7 +6,7 @@ import { Logo } from "@/components/ui/logo";
 import { Footer } from "@/components/layout/footer";
 import { business } from "@/lib/content";
 
-const LAST_UPDATED = "July 24, 2026";
+const LAST_UPDATED = "December 27, 2026";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -129,8 +129,10 @@ export default function PrivacyPage() {
                 items={[
                   "Vercel — website hosting. Requests may be processed on servers located in the United States.",
                   "Resend — email delivery, used to send your request to our business inbox. May process data in the United States.",
+                  "Telegram — messaging, used to send your request, including your contact details, address and photos, to our team. Telegram may process data outside Canada.",
                   "Cloudflare — domain name (DNS) management and security.",
-                  "OpenStreetMap and its contributors — if you open the map to pin your location, the map imagery and the address look-up (geocoding) are provided by OpenStreetMap; the coordinates you select are sent to their service to display the map and find the matching address.",
+                  "CARTO — if you open the map to pin your location, the map images are loaded from CARTO's servers, which receive your IP address and the area of the map you view.",
+                  "OpenStreetMap — when you move the map, the coordinates of the pin are sent to OpenStreetMap's Nominatim service to find the matching address.",
                 ]}
               />
               <P>
@@ -166,8 +168,8 @@ export default function PrivacyPage() {
                 We keep your request information only for as long as we need it to
                 provide the service and for a reasonable period afterward for our
                 records and any legal or tax obligations, after which we delete or
-                anonymize it. Request emails are stored in our secure business
-                inbox.
+                anonymize it. Requests are stored in our business email inbox and
+                in a private Telegram chat.
               </P>
             </Section>
 

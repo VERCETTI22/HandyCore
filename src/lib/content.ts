@@ -23,6 +23,8 @@ export const business = {
   email: "info@handycore.co",
   area: "Ottawa & surrounding areas",
   hours: "Mon–Sun · 8am–8pm",
+  /** the same hours for search engines (schema.org) — change both together */
+  hoursSchema: "Mo-Su 08:00-20:00",
 };
 
 /* ---- Navigation --------------------------------------------------- */

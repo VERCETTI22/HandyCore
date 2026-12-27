@@ -20,8 +20,7 @@ const jsonLd = {
   areaServed: "Ottawa, ON",
   address: { "@type": "PostalAddress", addressLocality: "Ottawa", addressRegion: "ON", addressCountry: "CA" },
   priceRange: "$$",
-  openingHours: "Mo-Sa 08:00-20:00",
-  aggregateRating: { "@type": "AggregateRating", ratingValue: "4.9", reviewCount: "100" },
+  openingHours: business.hoursSchema,
 };
 
 export default function Home() {
