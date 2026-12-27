@@ -7,14 +7,14 @@ import { Menu, X, Phone } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
-import { useContactModal } from "@/components/ui/contact-modal";
+import { useOrderActions } from "@/components/order/order-context";
 import { navLinks, business } from "@/lib/content";
 import { cn } from "@/lib/utils";
 
 export function Navbar() {
   const [scrolled, setScrolled] = React.useState(false);
   const [open, setOpen] = React.useState(false);
-  const { openContactModal } = useContactModal();
+  const { openOrder } = useOrderActions();
 
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -35,8 +35,8 @@ export function Navbar() {
     <header
       className={cn(
         "fixed inset-x-0 top-0 z-50 transition-all duration-300",
-        scrolled
-          ? "border-b border-line bg-paper/70 backdrop-blur-xl backdrop-saturate-150"
+        scrolled || open
+          ? "border-b border-line bg-paper/90 backdrop-blur-lg"
           : "border-b border-transparent bg-transparent",
       )}
     >
@@ -58,7 +58,7 @@ export function Navbar() {
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="relative rounded-full px-3.5 py-2 text-sm font-medium text-muted transition-colors hover:text-ink"
+                  className="relative rounded-xl px-3.5 py-2 text-sm font-semibold text-ink/75 transition-colors hover:text-ink"
                 >
                   {link.label}
                 </Link>
@@ -68,20 +68,24 @@ export function Navbar() {
         </nav>
 
         {/* right — CTA + mobile toggle */}
-        <div className="flex items-center justify-self-end gap-2">
-          <Button
-            size="md"
-            className="hidden sm:inline-flex"
-            onClick={openContactModal}
+        <div className="flex items-center justify-self-end gap-1 sm:gap-2">
+          <a
+            href={business.phoneHref}
+            aria-label={`Call ${business.phoneDisplay}`}
+            className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl text-sm font-bold text-ink transition-colors hover:bg-ink/5 sm:px-3"
           >
-            Get Free Quote
+            <Phone className="h-5 w-5 sm:h-4 sm:w-4" />
+            <span className="hidden sm:inline">{business.phoneDisplay}</span>
+          </a>
+          <Button size="md" className="hidden sm:inline-flex" onClick={() => openOrder()}>
+            Book a handyman
           </Button>
           <button
             type="button"
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-surface lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink transition-colors hover:bg-surface lg:hidden"
           >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -97,7 +101,7 @@ export function Navbar() {
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="overflow-hidden border-t border-line bg-paper/95 backdrop-blur-xl lg:hidden"
+            className="max-h-[calc(100dvh-70px)] overflow-y-auto border-t border-line bg-paper lg:hidden"
           >
             <Container className="py-5">
               <ul className="flex flex-col">
@@ -123,10 +127,10 @@ export function Navbar() {
                   size="lg"
                   onClick={() => {
                     setOpen(false);
-                    openContactModal();
+                    openOrder();
                   }}
                 >
-                  Get Free Quote
+                  Book a handyman
                 </Button>
                 <Button href={business.phoneHref} variant="outline" size="lg">
                   <Phone className="h-4 w-4" />

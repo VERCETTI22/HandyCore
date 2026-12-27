@@ -9,7 +9,7 @@ export function Container({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("mx-auto w-full max-w-[1200px] px-6 md:px-8", className)}>
+    <div className={cn("mx-auto w-full max-w-[1240px] px-5 md:px-8", className)}>
       {children}
     </div>
   );

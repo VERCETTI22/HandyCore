@@ -8,27 +8,27 @@
   /* Brand + surfaces */
   --color-brand: #f4b400;
   --color-brand-600: #e3a500;
-  --color-brand-700: #c88f00;
-  --color-brand-tint: #fff6de;
+  --color-brand-700: #8a6200;
+  --color-brand-tint: #fff4d1;
 
-  --color-ink: #121212;
-  --color-ink-800: #1b1b1b;
-  --color-ink-700: #2a2a2a;
+  --color-ink: #14171a;
+  --color-ink-800: #1d2125;
+  --color-ink-700: #2c3238;
 
   --color-paper: #ffffff;
-  --color-surface: #f8f8f8;
-  --color-surface-200: #f1f1f1;
+  --color-surface: #f4f5f6;
+  --color-surface-200: #e9ebed;
 
-  --color-text: #222222;
-  --color-muted: #6b6b6b;
-  --color-faint: #9a9a9a;
+  --color-text: #23282d;
+  --color-muted: #59616a;
+  --color-faint: #737b84;
 
-  --color-line: #ececec;
-  --color-line-strong: #e0e0e0;
+  --color-line: #e2e5e8;
+  --color-line-strong: #c9ced3;
 
   /* Type */
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", monospace;
+  --font-display: var(--font-archivo), var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
 
   /* Radius — brief calls for 16–24px */
   --radius-xl: 14px;
@@ -39,7 +39,7 @@
   /* Soft shadow system */
   --shadow-soft: 0 1px 2px rgba(18, 18, 18, 0.04), 0 10px 30px rgba(18, 18, 18, 0.06);
   --shadow-lift: 0 2px 6px rgba(18, 18, 18, 0.05), 0 24px 48px rgba(18, 18, 18, 0.12);
-  --shadow-brand: 0 8px 24px rgba(244, 180, 0, 0.28);
+  --shadow-brand: 0 1px 2px rgba(20, 23, 26, 0.12);
 
   /* Easing */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -78,8 +78,24 @@
   }
 
   h1, h2, h3, h4 {
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  /* Archivo's width axis gives the display type its broad, tool-badge stance */
+  h1, h2 {
+    font-family: var(--font-display);
+    font-stretch: 114%;
+  }
+
+  /* iOS Safari zooms the whole page when a focused field is under 16px */
+  input, select, textarea {
+    font-size: 1rem;
+  }
+
+  button, [role="button"], select, summary {
+    cursor: pointer;
+    touch-action: manipulation;
   }
 
   p {
@@ -103,28 +119,22 @@
 /*  Utilities                                                         */
 /* ------------------------------------------------------------------ */
 @layer utilities {
-  /* mono spec-label used across section eyebrows */
+  /* small label above headings and groups */
   .spec-label {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    font-weight: 500;
+    font-size: 0.8125rem;
+    letter-spacing: 0;
+    font-weight: 700;
   }
 
-  /* fine hairline blueprint grid for dark sections */
-  .bg-grid-dark {
+  /* Tape-measure blade: the site's one decorative device. It always measures
+     something — progress through the booking form, or the steps of a job. */
+  .tape {
+    background-color: var(--color-brand);
     background-image:
-      linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-    background-size: 56px 56px;
-  }
-
-  .bg-grid-light {
-    background-image:
-      linear-gradient(to right, rgba(18, 18, 18, 0.03) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(18, 18, 18, 0.03) 1px, transparent 1px);
-    background-size: 56px 56px;
+      repeating-linear-gradient(to right, var(--color-ink) 0 1.5px, transparent 1.5px 48px),
+      repeating-linear-gradient(to right, var(--color-ink) 0 1px, transparent 1px 12px);
+    background-size: 100% 62%, 100% 34%;
+    background-repeat: no-repeat;
   }
 
   .no-scrollbar {
@@ -147,9 +157,9 @@
   margin: 0 12px 12px 0;
 }
 .handycore-map .leaflet-control-zoom a {
-  width: 34px;
-  height: 34px;
-  line-height: 34px;
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
   color: var(--color-ink);
   background: var(--color-paper);
   border-bottom: 1px solid var(--color-line);

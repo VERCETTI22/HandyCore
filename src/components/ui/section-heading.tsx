@@ -4,16 +4,14 @@ import { Reveal } from "./reveal";
 
 type Tone = "light" | "dark";
 
-/** Mono "spec label" eyebrow + display title — the section signature. */
+/** Section title with an optional lead paragraph. */
 export function SectionHeading({
-  eyebrow,
   title,
   description,
   align = "left",
   tone = "light",
   className,
 }: {
-  eyebrow: string;
   title: React.ReactNode;
   description?: React.ReactNode;
   align?: "left" | "center";
@@ -30,20 +28,9 @@ export function SectionHeading({
       )}
     >
       <Reveal>
-        <span
-          className={cn(
-            "spec-label inline-flex items-center gap-2",
-            tone === "dark" ? "text-white/55" : "text-muted",
-          )}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-          {eyebrow}
-        </span>
-      </Reveal>
-      <Reveal delay={1}>
         <h2
           className={cn(
-            "mt-4 text-[2rem] leading-[1.05] font-extrabold sm:text-4xl md:text-5xl",
+            "text-[1.875rem] leading-[1.08] font-bold sm:text-4xl lg:text-[2.75rem]",
             tone === "dark" ? "text-white" : "text-ink",
             centered && "max-w-3xl",
           )}
@@ -52,10 +39,10 @@ export function SectionHeading({
         </h2>
       </Reveal>
       {description && (
-        <Reveal delay={2}>
+        <Reveal delay={1}>
           <p
             className={cn(
-              "mt-5 max-w-xl text-base leading-relaxed md:text-lg",
+              "mt-4 max-w-xl text-base leading-relaxed md:text-lg",
               centered && "mx-auto",
               tone === "dark" ? "text-white/60" : "text-muted",
             )}

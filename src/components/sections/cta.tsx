@@ -1,81 +1,50 @@
-import { Phone, Mail, Clock, MapPin } from "lucide-react";
+import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { Container } from "@/components/ui/container";
-import { Reveal } from "@/components/ui/reveal";
 import { Button } from "@/components/ui/button";
-import { ContactModalButton } from "@/components/ui/contact-modal";
+import { OrderButton } from "@/components/order/order-button";
 import { business } from "@/lib/content";
 
 export function Cta() {
   return (
-    <section
-      id="contact"
-      className="relative overflow-hidden bg-brand py-24 text-ink md:py-32"
-    >
-      <div aria-hidden className="absolute inset-0 bg-grid-light opacity-70" />
-      <Container className="relative">
-        <div className="mx-auto max-w-3xl text-center">
-          <Reveal>
-            <span className="spec-label inline-flex items-center gap-2 text-ink/55">
-              <span className="h-1.5 w-1.5 rounded-full bg-ink" />
-              Get started
-            </span>
-          </Reveal>
-          <Reveal delay={1}>
-            <h2 className="mt-5 text-[2.5rem] font-extrabold leading-[1.02] tracking-[-0.035em] text-ink sm:text-5xl md:text-6xl">
-              Ready to fix your home?
-            </h2>
-          </Reveal>
-          <Reveal delay={2}>
-            <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-ink/70">
-              Tell us what needs doing and we&apos;ll send an honest, no-obligation
-              quote the same day. No call centres — just a straight answer from the
-              people who&apos;ll do the work.
-            </p>
-          </Reveal>
-          <Reveal delay={3}>
-            <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-              <ContactModalButton variant="dark" size="lg">
-                Get Free Quote
-              </ContactModalButton>
-              <Button
-                href={business.phoneHref}
-                variant="outline"
-                size="lg"
-                className="text-ink ring-ink/25 hover:bg-ink/5 hover:ring-ink"
-              >
-                <Phone className="h-4 w-4" />
-                {business.phoneDisplay}
-              </Button>
-            </div>
-          </Reveal>
-          <Reveal delay={4}>
-            <dl className="mx-auto mt-12 grid max-w-2xl grid-cols-2 gap-x-6 gap-y-6 border-t border-ink/10 pt-10 text-left sm:grid-cols-4 sm:text-center">
-              <ContactFact icon={Phone} label="Call or text" value={business.phoneDisplay} />
-              <ContactFact icon={Mail} label="Email" value={business.email} />
-              <ContactFact icon={Clock} label="Hours" value={business.hours} />
-              <ContactFact icon={MapPin} label="Serving" value={business.area} />
-            </dl>
-          </Reveal>
+    <section id="contact" className="bg-brand py-20 text-ink lg:py-24">
+      <Container className="grid items-end gap-12 lg:grid-cols-[1.4fr_1fr] lg:gap-20">
+        <div>
+          <h2 className="text-4xl font-extrabold leading-[1.04] text-ink sm:text-5xl lg:text-6xl">
+            Get it off your list this week.
+          </h2>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink/80">
+            Tell us what needs doing and we&apos;ll send an honest, no-obligation quote the same
+            day.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <OrderButton variant="dark" size="lg" />
+            <Button href={business.phoneHref} variant="light" size="lg">
+              <Phone className="h-4 w-4" />
+              Call {business.phoneDisplay}
+            </Button>
+          </div>
         </div>
+
+        <ul className="divide-y divide-ink/15 border-y border-ink/15 font-semibold">
+          <li>
+            <a
+              href={`mailto:${business.email}`}
+              className="flex min-h-14 items-center gap-3 underline-offset-4 hover:underline"
+            >
+              <Mail className="h-5 w-5 shrink-0" strokeWidth={1.8} />
+              {business.email}
+            </a>
+          </li>
+          <li className="flex min-h-14 items-center gap-3">
+            <Clock className="h-5 w-5 shrink-0" strokeWidth={1.8} />
+            {business.hours}
+          </li>
+          <li className="flex min-h-14 items-center gap-3">
+            <MapPin className="h-5 w-5 shrink-0" strokeWidth={1.8} />
+            {business.area}
+          </li>
+        </ul>
       </Container>
     </section>
-  );
-}
-
-function ContactFact({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Phone;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1 sm:items-center">
-      <Icon className="h-5 w-5 text-ink/70" strokeWidth={1.8} />
-      <dt className="spec-label mt-1 text-ink/50">{label}</dt>
-      <dd className="text-sm font-semibold text-ink">{value}</dd>
-    </div>
   );
 }

@@ -8,10 +8,10 @@ of white space, soft shadows, rounded corners, and subtle motion.
 
 - **Next.js 16** (App Router) + **TypeScript**
 - **Tailwind CSS v4** (design tokens live in `src/app/globals.css`)
-- **Framer Motion** — scroll reveals, hover lift, button ripple, navbar blur
+- **Framer Motion** — scroll reveals, button ripple, booking form transitions
 - **Radix UI** — accessible FAQ accordion
 - **lucide-react** — icons
-- **Manrope** (display/body) + **JetBrains Mono** (spec-style labels)
+- **Archivo** (headings, widened with its width axis) + **Manrope** (body)
 
 ## Getting started
 
@@ -29,10 +29,10 @@ All tokens are defined once in `src/app/globals.css` under `@theme`:
 | Token | Value | Usage |
 | --- | --- | --- |
 | `--color-brand` | `#F4B400` | Primary yellow (`bg-brand`, `text-brand`) |
-| `--color-ink` | `#121212` | Dark (`bg-ink`, `text-ink`) |
+| `--color-ink` | `#14171A` | Dark (`bg-ink`, `text-ink`) |
 | `--color-paper` | `#FFFFFF` | Background |
-| `--color-surface` | `#F8F8F8` | Secondary surface |
-| `--color-text` | `#222222` | Body text |
+| `--color-surface` | `#F4F5F6` | Secondary surface |
+| `--color-text` | `#23282D` | Body text |
 
 Radii are 14–32px (`rounded-2xl` … `rounded-4xl`), with a soft two-layer shadow
 system (`shadow-soft`, `shadow-lift`).
@@ -45,48 +45,34 @@ system (`shadow-soft`, `shadow-lift`).
 Update the `business` object there to change the phone number, email, hours, and
 service area — those values feed the navbar, hero, CTA, footer, and SEO schema.
 
+Prices and tasks live in [`src/lib/order-catalog.ts`](src/lib/order-catalog.ts).
+The price list on the page, the booking form and the order email all read it.
+
+## Booking form
+
+`src/components/order/` holds the form. Any button can open it:
+
+```tsx
+<OrderButton preset={{ categorySlug: "tv-mounting", taskIndex: 0 }} />
+```
+
+- Four steps: job, details, where and when, contact and review.
+- Closing the form keeps what was typed. It also survives a reload through
+  `sessionStorage`, except for photos, and is cleared once the request is sent.
+- Photos are compressed in the browser as they are added. The host rejects
+  request bodies over 4.5 MB, see `src/lib/compress-image.ts`.
+
 ## Folder structure
 
 ```
 src/
-  app/
-    layout.tsx          # fonts, metadata, providers
-    page.tsx            # section assembly + LocalBusiness JSON-LD
-    globals.css         # design tokens + base styles
-    icon.svg            # favicon (spirit-level mark)
+  app/                  # pages, metadata, /api/order
   components/
-    layout/             # navbar, footer
-    sections/           # hero, services, before-after, why-choose,
-                        # how-it-works, reviews, faq, cta
-    ui/                 # button, container, logo, reveal, accordion,
-                        # section-heading, before-after-slider
-    visuals/            # SVG illustrations (hero + before/after scenes)
+    layout/             # navbar, footer, mobile booking bar
+    order/              # booking form
+    sections/           # home page sections
+    ui/                 # button, container, logo, reveal, accordion
   lib/
-    content.ts          # ← all site content
-    utils.ts            # cn() helper
+    content.ts          # site copy and business details
+    order-catalog.ts    # services, tasks and prices
 ```
-
-## Swapping the illustrations for real photos
-
-The hero and before/after images are hand-built **SVG illustrations** so the site
-looks finished out of the box. To use real photography instead:
-
-1. Drop optimized images into `public/` (e.g. `public/hero.jpg`).
-2. **Hero** — in `src/components/sections/hero.tsx`, replace `<HeroScene … />`
-   with a `next/image`:
-   ```tsx
-   import Image from "next/image";
-   // …
-   <Image src="/hero.jpg" alt="Handyman at work in a modern Ottawa home"
-          fill priority className="object-cover" />
-   ```
-3. **Before / After** — in `src/components/sections/before-after.tsx`, swap the
-   `before`/`after` nodes in the `projects` array for `<Image>` elements. The
-   slider works with any content.
-
-`next/image` handles lazy loading, sizing, and modern formats automatically.
-
----
-
-> Placeholder details to replace before launch: phone `(613) 555-0142`, email
-> `hello@handycore.ca`, and the review quotes/ratings in `content.ts`.

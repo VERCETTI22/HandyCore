@@ -1,209 +1,238 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MAX_DATES, useOrder } from "./order-context";
+import { isoDate } from "./order-draft";
 
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAYS_PER_PAGE = 21;
+const MAX_PAGE = 8; // about half a year ahead
 
-function isoOf(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate(),
-  ).padStart(2, "0")}`;
-}
+const WINDOWS = [
+  { label: "Any time", from: "08:00", to: "20:00" },
+  { label: "Morning", from: "08:00", to: "12:00" },
+  { label: "Afternoon", from: "12:00", to: "17:00" },
+  { label: "Evening", from: "17:00", to: "20:00" },
+];
 
-function chipLabel(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
+/** every half hour of the working day, 8:00 to 20:00 */
+const TIMES = Array.from({ length: 25 }, (_, i) => {
+  const minutes = 8 * 60 + i * 30;
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${minutes % 60 ? "30" : "00"}`;
+});
+
+export function formatTime(t: string): string {
+  const [h, m] = t.split(":").map(Number);
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: m ? "2-digit" : undefined,
   });
 }
 
-const TIMES: { value: string; label: string }[] = [];
-for (let h = 8; h <= 20; h++) {
-  for (const min of [0, 30]) {
-    if (h === 20 && min === 30) continue;
-    const value = `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-    const label = new Date(2000, 0, 1, h, min).toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    TIMES.push({ value, label });
-  }
+function addDays(d: Date, n: number): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
 
-export function DateTimePicker({
-  dates,
-  onToggle,
-  onClear,
-  timeFrom,
-  timeTo,
-  onTimeFrom,
-  onTimeTo,
-}: {
-  dates: string[];
-  onToggle: (iso: string) => void;
-  onClear: () => void;
-  timeFrom: string;
-  timeTo: string;
-  onTimeFrom: (v: string) => void;
-  onTimeTo: (v: string) => void;
-}) {
-  const today = React.useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
-  const [view, setView] = React.useState(() => ({
-    y: today.getFullYear(),
-    m: today.getMonth(),
-  }));
+/**
+ * Three rolling weeks starting from the current one. A month grid would show
+ * mostly past days whenever someone books near the end of a month.
+ */
+export function DateTimePicker() {
+  const { dates, toggleDate, timeFrom, timeTo, update } = useOrder();
+  const [page, setPage] = React.useState(0);
+  const preset = WINDOWS.find((w) => w.from === timeFrom && w.to === timeTo);
+  const [exact, setExact] = React.useState(!preset);
 
-  const first = new Date(view.y, view.m, 1);
-  const leadBlanks = (first.getDay() + 6) % 7; // Monday-start
-  const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
-  const atFirstMonth =
-    view.y === today.getFullYear() && view.m === today.getMonth();
-
-  const monthLabel = first.toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
-
-  const shift = (delta: number) =>
-    setView((v) => {
-      const d = new Date(v.y, v.m + delta, 1);
-      return { y: d.getFullYear(), m: d.getMonth() };
-    });
-
-  const timeInvalid = timeTo <= timeFrom;
+  const now = new Date();
+  const today = isoDate(now);
+  const monday = addDays(now, -((now.getDay() + 6) % 7));
+  const days = Array.from({ length: DAYS_PER_PAGE }, (_, i) =>
+    addDays(monday, page * DAYS_PER_PAGE + i),
+  );
+  const range = [days[0], days[DAYS_PER_PAGE - 1]]
+    .map((d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" }))
+    .join(" – ");
+  const full = dates.length >= MAX_DATES;
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* calendar */}
-      <div className="rounded-2xl border border-line bg-surface p-4">
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => shift(-1)}
-            disabled={atFirstMonth}
-            aria-label="Previous month"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-paper disabled:opacity-30"
+    <div>
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-bold text-ink" aria-live="polite">
+          {range}
+        </span>
+        <div className="flex">
+          <PageButton label="Earlier dates" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            <ChevronLeft className="h-5 w-5" />
+          </PageButton>
+          <PageButton
+            label="Later dates"
+            disabled={page === MAX_PAGE}
+            onClick={() => setPage(page + 1)}
           >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="text-sm font-bold text-ink">{monthLabel}</span>
-          <button
-            type="button"
-            onClick={() => shift(1)}
-            aria-label="Next month"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-paper"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-3 grid grid-cols-7 gap-1 text-center">
-          {WEEKDAYS.map((w) => (
-            <span key={w} className="py-1 text-[11px] font-semibold text-faint">
-              {w}
-            </span>
-          ))}
-          {Array.from({ length: leadBlanks }).map((_, i) => (
-            <span key={`b${i}`} />
-          ))}
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-            const day = i + 1;
-            const d = new Date(view.y, view.m, day);
-            const iso = isoOf(d);
-            const past = d < today;
-            const selected = dates.includes(iso);
-            return (
-              <button
-                key={iso}
-                type="button"
-                disabled={past}
-                onClick={() => onToggle(iso)}
-                aria-pressed={selected}
-                className={cn(
-                  "flex h-9 items-center justify-center rounded-lg text-sm transition-colors",
-                  past && "cursor-not-allowed text-faint/50",
-                  !past && !selected && "text-ink hover:bg-paper",
-                  selected && "bg-brand font-bold text-ink",
-                )}
-              >
-                {day}
-              </button>
-            );
-          })}
+            <ChevronRight className="h-5 w-5" />
+          </PageButton>
         </div>
       </div>
 
-      {/* selected date chips */}
-      {dates.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          {dates.map((iso) => (
+      <div className="mt-1 grid grid-cols-7 gap-1 sm:gap-1.5">
+        {WEEKDAYS.map((w) => (
+          <span key={w} aria-hidden className="pb-1 text-center text-xs font-semibold text-muted">
+            {w}
+          </span>
+        ))}
+        {days.map((d, i) => {
+          const iso = isoDate(d);
+          const selected = dates.includes(iso);
+          const past = iso < today;
+          return (
             <button
               key={iso}
               type="button"
-              onClick={() => onToggle(iso)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-brand-tint px-3 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand/20"
+              disabled={past || (full && !selected)}
+              onClick={() => toggleDate(iso)}
+              aria-pressed={selected}
+              aria-label={d.toLocaleDateString("en-US", {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+              })}
+              className={cn(
+                "flex h-12 flex-col items-center justify-center rounded-xl border text-base font-semibold leading-none transition-colors",
+                selected
+                  ? "border-brand bg-brand text-ink"
+                  : "border-line bg-paper text-ink enabled:hover:border-ink",
+                "disabled:border-transparent disabled:bg-surface disabled:text-faint/60",
+              )}
             >
-              {chipLabel(iso)}
-              <X className="h-3 w-3" />
+              {d.getDate()}
+              {(d.getDate() === 1 || i === 0 || iso === today) && (
+                <span className="mt-1 text-[11px] font-semibold">
+                  {iso === today ? "Today" : d.toLocaleDateString("en-US", { month: "short" })}
+                </span>
+              )}
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={onClear}
-            className="text-xs font-medium text-muted underline-offset-2 hover:underline"
-          >
-            Clear
-          </button>
-        </div>
+          );
+        })}
+      </div>
+      {full && (
+        <p className="mt-2 text-sm text-muted">
+          {MAX_DATES} days is the most you can pick. Tap one to remove it.
+        </p>
       )}
 
-      {/* time window */}
-      <div>
-        <span className="mb-2 block text-sm font-semibold text-ink">
-          Preferred time
-        </span>
-        <div className="flex items-center gap-2">
-          <TimeSelect value={timeFrom} onChange={onTimeFrom} label="From" />
-          <span className="text-sm text-muted">to</span>
-          <TimeSelect value={timeTo} onChange={onTimeTo} label="To" />
-        </div>
-        {timeInvalid && (
-          <p className="mt-1.5 text-xs text-amber-600">
-            End time should be after the start time.
-          </p>
-        )}
+      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Time of day">
+        {WINDOWS.map((w) => (
+          <TimeChip
+            key={w.label}
+            selected={!exact && preset === w}
+            onClick={() => {
+              setExact(false);
+              update({ timeFrom: w.from, timeTo: w.to });
+            }}
+          >
+            {w.label}
+          </TimeChip>
+        ))}
+        <TimeChip selected={exact} onClick={() => setExact(true)}>
+          Exact hours
+        </TimeChip>
       </div>
+
+      {exact ? (
+        <div className="mt-3 flex items-center gap-3">
+          <TimeSelect
+            label="From"
+            value={timeFrom}
+            options={TIMES.slice(0, -1)}
+            onChange={(from) =>
+              // keep the end after the start instead of warning about it
+              update({
+                timeFrom: from,
+                timeTo: timeTo > from ? timeTo : TIMES[TIMES.indexOf(from) + 1],
+              })
+            }
+          />
+          <span className="text-muted">to</span>
+          <TimeSelect
+            label="To"
+            value={timeTo}
+            options={TIMES.filter((t) => t > timeFrom)}
+            onChange={(to) => update({ timeTo: to })}
+          />
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-muted">
+          {formatTime(timeFrom)} to {formatTime(timeTo)}
+        </p>
+      )}
     </div>
   );
 }
 
-function TimeSelect({
-  value,
-  onChange,
+function PageButton({
   label,
+  children,
+  ...props
+}: { label: string } & React.ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink transition-colors hover:bg-surface disabled:opacity-30"
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TimeChip({
+  selected,
+  onClick,
+  children,
 }: {
-  value: string;
-  onChange: (v: string) => void;
+  selected: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        "h-11 rounded-xl border px-4 text-sm font-semibold transition-colors",
+        selected ? "border-ink bg-ink text-white" : "border-line bg-paper text-ink hover:border-ink",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TimeSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
   label: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
 }) {
   return (
     <select
       value={value}
       aria-label={`${label} time`}
       onChange={(e) => onChange(e.target.value)}
-      className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink outline-none transition-colors focus:border-brand focus:bg-paper"
+      className="h-12 min-w-0 flex-1 rounded-xl border border-line-strong bg-paper px-3 font-medium text-ink outline-none focus:border-ink"
     >
-      {TIMES.map((t) => (
-        <option key={t.value} value={t.value}>
-          {t.label}
+      {options.map((t) => (
+        <option key={t} value={t}>
+          {formatTime(t)}
         </option>
       ))}
     </select>

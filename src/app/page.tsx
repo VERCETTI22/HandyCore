@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { MobileBookingBar } from "@/components/layout/mobile-booking-bar";
 import { Hero } from "@/components/sections/hero";
 import { Services } from "@/components/sections/services";
 import { BeforeAfter } from "@/components/sections/before-after";
@@ -41,13 +42,14 @@ export default function Home() {
       <main id="main-content">
         <Hero />
         <Services />
+        <HowItWorks />
         <BeforeAfter />
         <WhyChoose />
-        <HowItWorks />
         <Faq />
         <Cta />
       </main>
       <Footer />
+      <MobileBookingBar />
     </>
   );
 }

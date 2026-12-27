@@ -41,7 +41,7 @@ export function Logo({
           isDark ? "text-white" : "text-ink",
         )}
       >
-        Handy<span className="text-brand-700">Core</span>
+        Handy<span className="text-[#c88f00]">Core</span>
       </span>
     </span>
   );
