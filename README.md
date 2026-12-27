@@ -22,6 +22,31 @@ npm run build    # production build
 npm run start    # serve the production build
 ```
 
+## Admin panel
+
+`/admin` holds orders, invoices, visit analytics, business details and the team.
+It needs a PostgreSQL database; without one the public site works as before and
+orders still go out by email and Telegram.
+
+1. Set the variables described in [`.env.example`](.env.example).
+2. The production build on Vercel creates and updates the tables. Elsewhere run
+   `DATABASE_URL=… npm run db:migrate`.
+3. Open `/admin/access`, enter the address from `ADMIN_OWNER_EMAIL` and follow
+   the link in the email to choose a password. Invite other admins from
+   **Команда**.
+
+```bash
+npm test             # unit and database tests, no setup needed
+npm run db:generate  # after editing src/lib/server/schema.ts
+```
+
+- Every page, action and route in `src/app/admin` calls `requireAdmin()` or
+  `requireOwner()` itself. A layout does not protect the pages inside it.
+- An issued invoice is frozen: its number, totals and seller details never
+  change. Tax is only charged once a GST/HST number is set.
+- Visits are counted without cookies or stored IP addresses; see
+  `src/lib/server/analytics.ts`. Keep the privacy policy in step with it.
+
 ## Design system
 
 All tokens are defined once in `src/app/globals.css` under `@theme`:

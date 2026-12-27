@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Manrope, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { VisitTracker } from "@/components/visit-tracker";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -65,6 +66,7 @@ export default function RootLayout({
     >
       <body className="antialiased">
         <Providers>{children}</Providers>
+        <VisitTracker />
       </body>
     </html>
   );
