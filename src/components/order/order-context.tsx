@@ -7,6 +7,8 @@ import {
   type OrderTask,
   type PackageId,
 } from "@/lib/order-catalog";
+import { blobToDataUrl } from "@/lib/compress-image";
+import { business } from "@/lib/content";
 
 export type OrderStep = "task" | "configure" | "details" | "summary";
 export type SubmitStatus = "idle" | "submitting" | "success" | "error";
@@ -14,11 +16,10 @@ export type SubmitStatus = "idle" | "submitting" | "success" | "error";
 export type OrderPhoto = {
   id: string;
   name: string;
-  type: string;
-  size: number;
   /** object URL for preview */
   preview: string;
-  file: File;
+  /** already compressed, always a JPEG */
+  blob: Blob;
 };
 
 export type OrderMode = "catalog" | "custom";
@@ -97,6 +98,11 @@ const initialState: OrderState = {
   errorMessage: "",
 };
 
+const SEND_FAILED = `We couldn't send your request. Check your connection and try again, or call us at ${business.phoneDisplay}.`;
+
+/** An error whose text came from our server and is meant for the customer. */
+class OrderRejected extends Error {}
+
 const OrderContext = React.createContext<OrderContextValue | null>(null);
 
 export function useOrder() {
@@ -127,21 +133,47 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const honeypotRef = React.useRef<HTMLInputElement>(null);
+
   const task = React.useMemo<OrderTask | null>(() => {
     if (!state.category || state.taskIndex === null) return null;
     return state.category.tasks[state.taskIndex] ?? null;
   }, [state.category, state.taskIndex]);
 
+  // Opening picks the job but keeps whatever the customer already typed, so a
+  // form closed by accident comes back filled in.
   const openOrder = React.useCallback((slug: string) => {
     const category = getCategory(slug) ?? null;
-    setState({ ...initialState, isOpen: true, mode: "catalog", category, step: "task" });
+    setState((s) => ({
+      ...s,
+      ...reopened(s),
+      mode: "catalog",
+      category,
+      taskIndex: null,
+      quantity: 1,
+      pkg: "basic",
+      step: "task",
+    }));
   }, []);
 
   const openCustom = React.useCallback(() => {
-    setState({ ...initialState, isOpen: true, mode: "custom", step: "details" });
+    setState((s) => ({
+      ...s,
+      ...reopened(s),
+      mode: "custom",
+      category: null,
+      taskIndex: null,
+      step: "details",
+    }));
   }, []);
 
   const close = React.useCallback(() => {
+    // once the request is sent the form starts over
+    if (stateRef.current.status === "success") {
+      photosRef.current.forEach((p) => URL.revokeObjectURL(p.preview));
+      setState(initialState);
+      return;
+    }
     setState((s) => ({ ...s, isOpen: false }));
   }, []);
 
@@ -246,8 +278,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       const photoPayload = await Promise.all(
         snapshot.photos.map(async (p) => ({
           name: p.name,
-          type: p.type,
-          dataUrl: await compressToDataUrl(p.file),
+          type: p.blob.type,
+          dataUrl: await blobToDataUrl(p.blob),
         })),
       );
 
@@ -268,7 +300,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         timeFrom: snapshot.timeFrom,
         timeTo: snapshot.timeTo,
         photos: photoPayload,
-        hp: "", // honeypot — real users leave this empty
+        hp: honeypotRef.current?.value ?? "",
       };
 
       const res = await fetch("/api/order", {
@@ -278,8 +310,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || "Something went wrong sending your request.");
+        const data = await res.json().catch(() => null);
+        throw new OrderRejected(typeof data?.error === "string" ? data.error : SEND_FAILED);
       }
 
       setState((s) => ({ ...s, status: "success" }));
@@ -287,10 +319,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       setState((s) => ({
         ...s,
         status: "error",
-        errorMessage:
-          err instanceof Error
-            ? err.message
-            : "Something went wrong sending your request.",
+        // the browser's own wording ("Failed to fetch") means nothing to a customer
+        errorMessage: err instanceof OrderRejected ? err.message : SEND_FAILED,
       }));
     }
   }, []);
@@ -323,34 +353,29 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     reset,
   };
 
-  return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;
+  return (
+    <OrderContext.Provider value={value}>
+      {children}
+      {/* Honeypot: people never see or reach this field, bots fill it in. */}
+      <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <input
+          ref={honeypotRef}
+          type="text"
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          defaultValue=""
+        />
+      </div>
+    </OrderContext.Provider>
+  );
 }
 
-/**
- * Downscale + re-encode an image so photo payloads stay small enough for a
- * serverless request/email attachment. Falls back to the original data URL if
- * the browser can't process it.
- */
-async function compressToDataUrl(file: File, maxDim = 1600, quality = 0.8): Promise<string> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const w = Math.round(bitmap.width * scale);
-    const h = Math.round(bitmap.height * scale);
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("no ctx");
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    bitmap.close?.();
-    return canvas.toDataURL("image/jpeg", quality);
-  } catch {
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
+/** Shows the form again without the error of an earlier attempt. */
+function reopened(s: OrderState): Pick<OrderState, "isOpen" | "status" | "errorMessage"> {
+  return {
+    isOpen: true,
+    status: s.status === "submitting" ? s.status : "idle",
+    errorMessage: "",
+  };
 }

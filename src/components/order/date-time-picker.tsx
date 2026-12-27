@@ -199,7 +199,7 @@ function TimeSelect({
       value={value}
       aria-label={`${label} time`}
       onChange={(e) => onChange(e.target.value)}
-      className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink outline-none transition-colors focus:border-brand focus:bg-paper"
+      className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm pointer-coarse:text-base font-medium text-ink outline-none transition-colors focus:border-brand focus:bg-paper"
     >
       {TIMES.map((t) => (
         <option key={t.value} value={t.value}>

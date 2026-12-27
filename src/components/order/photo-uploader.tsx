@@ -1,22 +1,24 @@
 "use client";
 
 import * as React from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Loader2, X } from "lucide-react";
+import { compressImage } from "@/lib/compress-image";
 import { useOrder, type OrderPhoto } from "./order-context";
 
+// An explicit list, not image/*: it makes iPhones hand over HEIC shots as JPEG.
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILES = 5;
-const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 
 export function PhotoUploader() {
   const { photos, addPhotos, removePhoto } = useOrder();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [error, setError] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
 
-  function handleFiles(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
+  async function handleFiles(incoming: File[]) {
+    if (incoming.length === 0) return;
     setError("");
-    const incoming = Array.from(fileList);
+    setBusy(true);
     const room = MAX_FILES - photos.length;
     const accepted: OrderPhoto[] = [];
     const problems: string[] = [];
@@ -30,23 +32,24 @@ export function PhotoUploader() {
         problems.push(`${file.name}: only JPG, PNG or WebP.`);
         continue;
       }
-      if (file.size > MAX_SIZE) {
-        problems.push(`${file.name}: over 5 MB.`);
-        continue;
+      // one at a time: several full-size camera shots at once can exhaust a
+      // phone's memory
+      try {
+        const blob = await compressImage(file);
+        accepted.push({
+          id: crypto.randomUUID(),
+          name: `${file.name.replace(/\.[^.]+$/, "")}.jpg`,
+          preview: URL.createObjectURL(blob),
+          blob,
+        });
+      } catch {
+        problems.push(`${file.name}: couldn't be opened. Try another photo.`);
       }
-      accepted.push({
-        id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        preview: URL.createObjectURL(file),
-        file,
-      });
     }
 
     if (accepted.length) addPhotos(accepted);
     if (problems.length) setError(problems[0]);
-    if (inputRef.current) inputRef.current.value = "";
+    setBusy(false);
   }
 
   const full = photos.length >= MAX_FILES;
@@ -59,7 +62,11 @@ export function PhotoUploader() {
         accept={ACCEPTED.join(",")}
         multiple
         className="sr-only"
-        onChange={(e) => handleFiles(e.target.files)}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = ""; // so picking the same photo again still fires
+          void handleFiles(files);
+        }}
       />
 
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
@@ -78,7 +85,7 @@ export function PhotoUploader() {
               type="button"
               onClick={() => removePhoto(photo.id)}
               aria-label={`Remove ${photo.name}`}
-              className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-ink/80 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-ink/80 text-white opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -88,17 +95,22 @@ export function PhotoUploader() {
         {!full && (
           <button
             type="button"
+            disabled={busy}
             onClick={() => inputRef.current?.click()}
             className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-surface text-muted transition-colors hover:border-brand hover:text-ink"
           >
-            <ImagePlus className="h-6 w-6" strokeWidth={1.6} />
-            <span className="text-[11px] font-semibold">Add photo</span>
+            {busy ? (
+              <Loader2 className="h-6 w-6 animate-spin" strokeWidth={1.6} />
+            ) : (
+              <ImagePlus className="h-6 w-6" strokeWidth={1.6} />
+            )}
+            <span className="text-[11px] font-semibold">{busy ? "Adding…" : "Add photo"}</span>
           </button>
         )}
       </div>
 
       <p className="mt-2.5 text-xs text-muted">
-        {photos.length}/{MAX_FILES} · JPG, PNG or WebP · up to 5 MB each.
+        {photos.length}/{MAX_FILES} · JPG, PNG or WebP.
       </p>
       {error && <p className="mt-1 text-xs font-medium text-red-600">{error}</p>}
     </div>

@@ -6,7 +6,7 @@ import { MapPin, Phone, Star, ShieldCheck, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { useContactModal } from "@/components/ui/contact-modal";
-import { heroStats } from "@/lib/content";
+import { business, heroStats } from "@/lib/content";
 
 const container: Variants = {
   hidden: {},
@@ -125,7 +125,7 @@ export function Hero() {
               <Button size="lg" onClick={openContactModal}>
                 Get Free Quote
               </Button>
-              <Button variant="outline" size="lg" onClick={openContactModal}>
+              <Button href={business.phoneHref} variant="outline" size="lg">
                 <Phone className="h-4 w-4" />
                 Call Now
               </Button>

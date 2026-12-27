@@ -87,6 +87,19 @@ export function OrderModal() {
 
   const showSuccess = status === "success";
 
+  // A tap beside the form is usually a slip, so it only closes a form that
+  // holds nothing yet.
+  const started =
+    order.taskIndex !== null ||
+    order.photos.length > 0 ||
+    order.dates.length > 0 ||
+    [order.description, order.address, order.contactName, order.phone, order.email].some(
+      (v) => v.trim() !== "",
+    );
+  const closeFromBackdrop = () => {
+    if (showSuccess || !started) order.close();
+  };
+
   return createPortal(
     <AnimatePresence>
       {isOpen && (
@@ -100,13 +113,13 @@ export function OrderModal() {
         >
           <div
             aria-hidden
-            onClick={order.close}
+            onClick={closeFromBackdrop}
             className="fixed inset-0 bg-ink/60 backdrop-blur-sm"
           />
           <div
             className="relative flex min-h-full items-center justify-center p-4 sm:p-6"
             onClick={(e) => {
-              if (e.target === e.currentTarget) order.close();
+              if (e.target === e.currentTarget) closeFromBackdrop();
             }}
           >
             <motion.div
@@ -359,7 +372,7 @@ function DetailsStep() {
           onChange={(e) => setDescription(e.target.value)}
           rows={4}
           placeholder="e.g. Mount a 55-inch TV on a drywall wall, hide the cables, and set up the soundbar underneath."
-          className="mt-3 w-full resize-none rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
+          className="mt-3 w-full resize-none rounded-2xl border border-line bg-surface px-4 py-3 text-sm pointer-coarse:text-base text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
         />
       </div>
 
@@ -386,7 +399,7 @@ function DetailsStep() {
             onChange={(e) => setAddress(e.target.value)}
             placeholder="Street address, Ottawa"
             autoComplete="street-address"
-            className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
+            className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-4 py-3 text-sm pointer-coarse:text-base text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
           />
           <button
             type="button"
@@ -465,7 +478,7 @@ function DetailsStep() {
               value={contactName}
               onChange={(e) => setContactName(e.target.value)}
               placeholder="First name"
-              className="mt-2 w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
+              className="mt-2 w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm pointer-coarse:text-base text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
             />
           </div>
           <div>
@@ -480,7 +493,7 @@ function DetailsStep() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="(343) 555-0123"
-              className="mt-2 w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
+              className="mt-2 w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm pointer-coarse:text-base text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
             />
           </div>
           <div>
@@ -495,7 +508,7 @@ function DetailsStep() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@email.com"
-              className="mt-2 w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
+              className="mt-2 w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm pointer-coarse:text-base text-ink outline-none transition-colors placeholder:text-faint focus:border-brand focus:bg-paper"
             />
           </div>
         </div>
