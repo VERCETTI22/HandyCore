@@ -4,11 +4,11 @@ import * as React from "react";
 import { motion, type HTMLMotionProps } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "dark" | "outline" | "light" | "ghost";
+type Variant = "primary" | "dark" | "outline" | "ghost";
 type Size = "md" | "lg";
 
 const base =
-  "relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl font-bold whitespace-nowrap select-none transition-colors duration-200 disabled:opacity-50 disabled:pointer-events-none";
+  "relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full font-semibold whitespace-nowrap select-none transition-colors duration-200 disabled:opacity-50 disabled:pointer-events-none";
 
 const variants: Record<Variant, string> = {
   primary:
@@ -16,13 +16,12 @@ const variants: Record<Variant, string> = {
   dark: "bg-ink text-white hover:bg-ink-700",
   outline:
     "bg-transparent text-ink ring-1 ring-inset ring-line-strong hover:ring-ink hover:bg-surface",
-  light: "bg-white text-ink hover:bg-surface-200",
   ghost: "bg-transparent text-ink hover:bg-surface",
 };
 
 const sizes: Record<Size, string> = {
   md: "h-11 px-5 text-sm",
-  lg: "h-14 px-6 text-base",
+  lg: "h-14 px-7 text-base",
 };
 
 type Ripple = { id: number; x: number; y: number; size: number };
@@ -101,6 +100,7 @@ export function Button({
 
   const motionProps = {
     whileTap: { scale: 0.97 },
+    whileHover: { y: -2 },
     transition: { type: "spring" as const, stiffness: 400, damping: 22 },
     onPointerDown: spawnRipple,
   };

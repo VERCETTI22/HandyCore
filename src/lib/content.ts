@@ -8,8 +8,9 @@ import {
   Wallet,
   Sparkles,
   Clock,
-  Smile,
-  Zap,
+  ClipboardList,
+  CalendarClock,
+  CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -28,18 +29,18 @@ export const business = {
 
 /* ---- Navigation --------------------------------------------------- */
 export const navLinks = [
-  { label: "Services & prices", href: "/#services" },
-  { label: "How it works", href: "/#how-it-works" },
+  { label: "Home", href: "/#home" },
+  { label: "Services & Pricing", href: "/#services" },
   { label: "Projects", href: "/#projects" },
   { label: "FAQ", href: "/#faq" },
   { label: "Contact", href: "/#contact" },
 ];
 
-/* ---- Trust facts under the hero ----------------------------------- */
-export const heroStats: { icon: LucideIcon; value: string; label: string }[] = [
-  { icon: Smile, value: "100+", label: "happy customers" },
-  { icon: ShieldCheck, value: "Fully", label: "insured and vetted" },
-  { icon: Zap, value: "Same week", label: "availability" },
+/* ---- Hero trust stats --------------------------------------------- */
+export const heroStats: { icon: string; value: string; label: string }[] = [
+  { icon: "⭐", value: "100+", label: "Happy customers" },
+  { icon: "🛡", value: "Fully", label: "Insured & vetted" },
+  { icon: "⚡", value: "Same week", label: "Availability" },
 ];
 
 /* ---- Services ----------------------------------------------------- */
@@ -47,6 +48,7 @@ export type Service = {
   icon: LucideIcon;
   title: string;
   blurb: string;
+  index: string;
   /** matches a slug in order-catalog.ts to open the ordering flow */
   slug: string;
 };
@@ -56,30 +58,35 @@ export const services: Service[] = [
     icon: Hammer,
     title: "Furniture Assembly",
     blurb: "Flat-pack, wardrobes and shelving built solid, square and level.",
+    index: "01",
     slug: "furniture-assembly",
   },
   {
     icon: PaintRoller,
     title: "Painting",
     blurb: "Clean lines, even coats and tidy edges — rooms that look new.",
+    index: "02",
     slug: "painting",
   },
   {
     icon: DoorClosed,
     title: "Door Repair",
     blurb: "Sticking, sagging or squeaking doors adjusted and made right.",
+    index: "03",
     slug: "door-repair",
   },
   {
     icon: Tv,
     title: "TV Mounting",
     blurb: "Securely mounted, cables tucked away, perfectly straight.",
+    index: "04",
     slug: "tv-mounting",
   },
   {
     icon: Wrench,
     title: "General Repairs",
     blurb: "The odd jobs and small fixes that never seem to get done.",
+    index: "05",
     slug: "general-repairs",
   },
 ];
@@ -98,32 +105,39 @@ export const reasons: { icon: LucideIcon; title: string; blurb: string }[] = [
   },
   {
     icon: Sparkles,
-    title: "Clean work",
+    title: "Clean Work",
     blurb: "We tidy as we go and leave your home cleaner than we found it.",
   },
   {
     icon: Clock,
-    title: "On time",
+    title: "On Time",
     blurb: "Punctual arrivals and real respect for your schedule.",
   },
 ];
 
 /* ---- How it works ------------------------------------------------- */
-export const steps: { title: string; blurb: string }[] = [
+export const steps: {
+  icon: LucideIcon;
+  title: string;
+  blurb: string;
+}[] = [
   {
-    title: "Send the job",
+    icon: ClipboardList,
+    title: "Request a Quote",
     blurb:
-      "Pick it from the price list or describe it in your own words. Photos help us quote it accurately.",
+      "Send a few details by phone or the quick form. You'll get an honest, no-obligation price the same day.",
   },
   {
-    title: "We confirm price and time",
+    icon: CalendarClock,
+    title: "Schedule Service",
     blurb:
-      "You get an honest, no-obligation quote the same day. Nothing starts until you approve it.",
+      "We pick a time that fits your week — including evenings — and we confirm everything before arriving.",
   },
   {
-    title: "Job done, then you pay",
+    icon: CheckCircle2,
+    title: "Enjoy the Results",
     blurb:
-      "We do the work, tidy up and check it with you. Pay by e-transfer, credit card or cash.",
+      "The job gets done right, cleaned up and checked with you, so your home finally feels finished.",
   },
 ];
 

@@ -8,19 +8,6 @@ import "leaflet/dist/leaflet.css";
 
 const OTTAWA: [number, number] = [45.4215, -75.6972];
 
-type NominatimResult = {
-  display_name?: string;
-  address?: Partial<Record<string, string>>;
-};
-
-/** "110 Laurier Avenue West, Ottawa, K1P 1J1" instead of the full district chain. */
-function shortAddress({ address, display_name }: NominatimResult): string {
-  const street = [address?.house_number, address?.road].filter(Boolean).join(" ");
-  if (!address || !street) return display_name ?? "";
-  const city = address.city ?? address.town ?? address.village;
-  return [street, city, address.postcode].filter(Boolean).join(", ");
-}
-
 /**
  * Location picker in the ride-hailing style: a clean, low-noise basemap with a
  * pin fixed to the centre of the viewport. The customer moves the map under the
@@ -67,8 +54,6 @@ export function MapPicker({
     let map: LeafletMap | null = null;
     let abort: AbortController | null = null;
     let timer: number | undefined;
-    // sizing the map can emit moveend; only a move the customer made sets the pin
-    let settled = false;
 
     async function reverseGeocode(la: number, lo: number) {
       if (!onAddressRef.current) return;
@@ -81,8 +66,7 @@ export function MapPicker({
           { headers: { Accept: "application/json" }, signal: abort.signal },
         );
         const data = await res.json();
-        const found = shortAddress(data);
-        if (!cancelled && found) onAddressRef.current?.(found);
+        if (!cancelled && data?.display_name) onAddressRef.current?.(data.display_name);
       } catch {
         /* keep whatever the customer typed */
       } finally {
@@ -125,7 +109,7 @@ export function MapPicker({
       map.on("movestart", () => setMoving(true));
       map.on("moveend", () => {
         setMoving(false);
-        if (!map || !settled) return;
+        if (!map) return;
         const c = map.getCenter();
         setTouched(true);
         onPickRef.current(c.lat, c.lng);
@@ -138,7 +122,6 @@ export function MapPicker({
 
       window.setTimeout(() => {
         map?.invalidateSize();
-        settled = true;
         if (!cancelled) setReady(true);
       }, 80);
     })();
@@ -184,7 +167,7 @@ export function MapPicker({
       <div className="relative overflow-hidden rounded-2xl ring-1 ring-line">
         <div
           ref={containerRef}
-          className="handycore-map h-64 w-full bg-surface"
+          className="handycore-map h-64 w-full bg-surface sm:h-72"
           aria-label="Map — move the map to place the pin on your location"
         />
 
@@ -200,11 +183,11 @@ export function MapPicker({
               <svg width="30" height="40" viewBox="0 0 30 40" fill="none" aria-hidden>
                 <path
                   d="M15 1c7.2 0 13 5.6 13 12.6C28 23 15 37 15 37S2 23 2 13.6C2 6.6 7.8 1 15 1z"
-                  fill="var(--color-brand)"
-                  stroke="var(--color-ink)"
+                  fill="#F4B400"
+                  stroke="#121212"
                   strokeWidth="2"
                 />
-                <circle cx="15" cy="13.5" r="4.6" fill="var(--color-ink)" />
+                <circle cx="15" cy="13.5" r="4.6" fill="#121212" />
               </svg>
             </div>
             <span
@@ -222,7 +205,7 @@ export function MapPicker({
           onClick={useMyLocation}
           disabled={locating || !ready}
           aria-label="Use my current location"
-          className="absolute right-3 top-3 z-[600] inline-flex h-11 w-11 items-center justify-center rounded-full bg-paper text-ink shadow-lift ring-1 ring-black/5 transition-colors hover:bg-surface disabled:opacity-60"
+          className="absolute right-3 top-3 z-[600] inline-flex h-10 w-10 items-center justify-center rounded-full bg-paper text-ink shadow-lift ring-1 ring-black/5 transition-colors hover:bg-surface disabled:opacity-60"
         >
           {locating ? (
             <Loader2 className="h-4.5 w-4.5 animate-spin" />
@@ -235,7 +218,7 @@ export function MapPicker({
         <div className="pointer-events-none absolute inset-x-3 top-3 z-[550] flex justify-start">
           <span
             className={cn(
-              "rounded-full bg-ink/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-opacity",
+              "rounded-full bg-ink/80 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-sm transition-opacity",
               touched ? "opacity-0" : "opacity-100",
             )}
           >
@@ -244,7 +227,7 @@ export function MapPicker({
         </div>
       </div>
 
-      <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">
+      <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
         {resolving ? (
           <>
             <Loader2 className="h-3 w-3 animate-spin" />
@@ -254,7 +237,7 @@ export function MapPicker({
           "Drag the map, or use the crosshair to jump to where you are."
         )}
       </p>
-      {geoError && <p className="mt-1 text-sm text-red-700">{geoError}</p>}
+      {geoError && <p className="mt-1 text-xs text-amber-600">{geoError}</p>}
     </div>
   );
 }

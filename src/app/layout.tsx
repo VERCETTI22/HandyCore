@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Archivo, Manrope } from "next/font/google";
+import { Manrope, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
@@ -10,11 +10,10 @@ const manrope = Manrope({
   display: "swap",
 });
 
-// variable font: the width axis is what the headings use (font-stretch)
-const archivo = Archivo({
-  variable: "--font-archivo",
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains",
   subsets: ["latin"],
-  axes: ["wdth"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
@@ -62,7 +61,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${manrope.variable} ${archivo.variable}`}
+      className={`${manrope.variable} ${jetbrainsMono.variable}`}
     >
       <body className="antialiased">
         <Providers>{children}</Providers>
