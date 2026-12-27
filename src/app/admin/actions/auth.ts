@@ -15,6 +15,7 @@ import {
   MIN_PASSWORD_LENGTH,
   normalizeEmail,
   redeemAccessToken,
+  redeemSetupCode,
   setSessionCookie,
 } from "@/lib/server/auth";
 import { clientIp, withinRateLimit } from "@/lib/server/rate-limit";
@@ -70,6 +71,24 @@ export async function requestAccessLink(_: FormState, data: FormData): Promise<F
     ok: true,
     message: "Если этот адрес есть в списке админов, письмо со ссылкой придёт через минуту.",
   };
+}
+
+export async function enterSetupCode(_: FormState, data: FormData): Promise<FormState> {
+  const parsed = z
+    .object({ email: z.email().max(160), code: z.string().min(1).max(200) })
+    .safeParse(Object.fromEntries(data));
+  if (!parsed.success) return { ok: false, message: "Проверьте email и код." };
+  const ip = clientIp(await headers());
+  if (!(await withinRateLimit(`setup:ip:${ip}`, 10, WINDOW))) return TOO_MANY;
+
+  const token = await redeemSetupCode(parsed.data.email, parsed.data.code);
+  if (!token) {
+    return {
+      ok: false,
+      message: "Не подошло. Проверьте email и код. Если пароль уже задан, код больше не действует.",
+    };
+  }
+  redirect(`/admin/set-password?token=${token}`);
 }
 
 export async function setPassword(_: FormState, data: FormData): Promise<FormState> {

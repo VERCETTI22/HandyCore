@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -182,4 +182,32 @@ export async function adminForLink(rawEmail: string) {
     .from(admins)
     .where(and(eq(admins.email, email), isNull(admins.disabledAt)));
   return admin ?? null;
+}
+
+/* ---- First sign-in without email ------------------------------------ */
+const MIN_SETUP_CODE_LENGTH = 16;
+
+/** Offered only when a long enough code is set on the host. */
+export const setupCodeEnabled = () =>
+  (process.env.ADMIN_SETUP_CODE ?? "").trim().length >= MIN_SETUP_CODE_LENGTH;
+
+/**
+ * Lets the owner choose their first password when email does not work. Knowing
+ * ADMIN_SETUP_CODE proves access to the hosting account. Once the owner has a
+ * password the code does nothing, so it cannot be used to take the account over.
+ */
+export async function redeemSetupCode(rawEmail: string, code: string): Promise<string | null> {
+  if (!setupCodeEnabled()) return null;
+  const sha = (value: string) => createHash("sha256").update(value.trim()).digest();
+  const codeMatches = timingSafeEqual(sha(code), sha(process.env.ADMIN_SETUP_CODE!));
+  const ownerEmail = normalizeEmail(process.env.ADMIN_OWNER_EMAIL ?? "");
+  if (!codeMatches || !ownerEmail || normalizeEmail(rawEmail) !== ownerEmail) return null;
+
+  const found = await adminForLink(ownerEmail);
+  if (!found) return null;
+  const [owner] = await getDb()
+    .select({ id: admins.id })
+    .from(admins)
+    .where(and(eq(admins.id, found.id), eq(admins.role, "owner"), isNull(admins.passwordHash)));
+  return owner ? createAccessToken(owner.id) : null;
 }

@@ -32,7 +32,8 @@ orders still go out by email and Telegram.
 2. The production build on Vercel creates and updates the tables. Elsewhere run
    `DATABASE_URL=… npm run db:migrate`.
 3. Open `/admin/access`, enter the address from `ADMIN_OWNER_EMAIL` and follow
-   the link in the email to choose a password. Invite other admins from
+   the link in the email to choose a password. If email is not working yet, set
+   `ADMIN_SETUP_CODE` and use "Первый вход без письма" on the same page. Invite other admins from
    **Команда**.
 
 ```bash

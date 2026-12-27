@@ -53,6 +53,21 @@ test("without ADMIN_OWNER_EMAIL nobody gets in", async () => {
   expect(await db.select().from(admins)).toHaveLength(0);
 });
 
+test("the setup code opens only the owner's first sign-in", async () => {
+  const code = "a-long-setup-code-1";
+  vi.stubEnv("ADMIN_OWNER_EMAIL", "owner@example.com");
+  vi.stubEnv("ADMIN_SETUP_CODE", "short");
+  expect(await auth.redeemSetupCode("owner@example.com", "short")).toBeNull();
+  vi.stubEnv("ADMIN_SETUP_CODE", code);
+  await addAdmin("other@example.com");
+  expect(await auth.redeemSetupCode("other@example.com", code)).toBeNull();
+  expect(await auth.redeemSetupCode("owner@example.com", "wrong")).toBeNull();
+
+  const token = await auth.redeemSetupCode("Owner@example.com", code);
+  expect(await auth.redeemAccessToken(token!, "correct horse")).not.toBeNull();
+  expect(await auth.redeemSetupCode("owner@example.com", code)).toBeNull();
+});
+
 test("a link works once and signs other devices out", async () => {
   const { id } = await addAdmin();
   const oldSession = await auth.createSession(id);
