@@ -9,6 +9,7 @@ import * as orderStore from "@/lib/server/orders";
 import { withinRateLimit } from "@/lib/server/rate-limit";
 import { admins, adminTokens, orders, pageViews, sessions, visitSalts } from "@/lib/server/schema";
 import { getSettings, saveSettings } from "@/lib/server/settings";
+import { SUPABASE_CA } from "@/lib/server/supabase-ca";
 import { startDatabase } from "./database";
 
 let db: Db;
@@ -275,5 +276,10 @@ test("a provider certificate replaces sslmode and keeps verification on", () => 
   })!;
   expect(config.connectionString).not.toContain("sslmode");
   expect(config.ssl).toEqual({ ca: "line1\nline2" });
+  const supabase = poolConfig({
+    NODE_ENV: "test",
+    POSTGRES_URL: "postgres://u:p@aws-1-ca-central-1.pooler.supabase.com:6543/postgres?sslmode=require",
+  })!;
+  expect(supabase.ssl).toEqual({ ca: SUPABASE_CA });
   expect(poolConfig({ NODE_ENV: "test" })).toBeNull();
 });
