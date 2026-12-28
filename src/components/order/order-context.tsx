@@ -2,12 +2,16 @@
 
 import * as React from "react";
 import {
+  clampQuantity,
+  findTask,
   getCategory,
   type OrderCategory,
+  type OrderLine,
   type OrderTask,
   type PackageId,
 } from "@/lib/order-catalog";
 import { blobToDataUrl } from "@/lib/compress-image";
+import type { Estimate } from "@/lib/estimate";
 import { business } from "@/lib/content";
 import { getArrival, trackAction } from "@/lib/track";
 
@@ -23,7 +27,8 @@ export type OrderPhoto = {
   blob: Blob;
 };
 
-export type OrderMode = "catalog" | "custom";
+/** "estimate" is a request with several jobs, filled in by the instant estimate. */
+export type OrderMode = "catalog" | "custom" | "estimate";
 
 type OrderState = {
   isOpen: boolean;
@@ -47,10 +52,18 @@ type OrderState = {
   photos: OrderPhoto[];
   status: SubmitStatus;
   errorMessage: string;
+  /** the latest instant estimate, kept until the request is sent */
+  estimate: Estimate | null;
 };
 
 type OrderContextValue = OrderState & {
   task: OrderTask | null;
+  /** every priced job on the request; empty for a custom one */
+  lines: OrderLine[];
+  setEstimate: (estimate: Estimate | null) => void;
+  openEstimate: () => void;
+  setLineQuantity: (index: number, q: number) => void;
+  removeLine: (index: number) => void;
   openOrder: (slug: string) => void;
   openCustom: () => void;
   close: () => void;
@@ -97,6 +110,7 @@ const initialState: OrderState = {
   photos: [],
   status: "idle",
   errorMessage: "",
+  estimate: null,
 };
 
 const SEND_FAILED = `We couldn't send your request. Check your connection and try again, or call us at ${business.phoneDisplay}.`;
@@ -114,9 +128,23 @@ export function useOrder() {
 
 const STEP_ORDER_CATALOG: OrderStep[] = ["task", "configure", "details", "summary"];
 const STEP_ORDER_CUSTOM: OrderStep[] = ["details", "summary"];
+const STEP_ORDER_ESTIMATE: OrderStep[] = ["configure", "details", "summary"];
 
-function stepsForMode(mode: OrderMode): OrderStep[] {
-  return mode === "custom" ? STEP_ORDER_CUSTOM : STEP_ORDER_CATALOG;
+export function stepsForMode(mode: OrderMode): OrderStep[] {
+  if (mode === "custom") return STEP_ORDER_CUSTOM;
+  return mode === "estimate" ? STEP_ORDER_ESTIMATE : STEP_ORDER_CATALOG;
+}
+
+function linesOf(s: OrderState): OrderLine[] {
+  if (s.mode === "custom") return [];
+  if (s.mode === "estimate") {
+    return (s.estimate?.lines ?? []).flatMap((l) => {
+      const found = findTask(l.categorySlug, l.taskTitle);
+      return found ? [{ ...found, quantity: l.quantity }] : [];
+    });
+  }
+  const task = s.taskIndex === null ? undefined : s.category?.tasks[s.taskIndex];
+  return s.category && task ? [{ category: s.category, task, quantity: s.quantity }] : [];
 }
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
@@ -140,6 +168,35 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     if (!state.category || state.taskIndex === null) return null;
     return state.category.tasks[state.taskIndex] ?? null;
   }, [state.category, state.taskIndex]);
+
+  const lines = React.useMemo(() => linesOf(state), [state]);
+
+  const setEstimate = React.useCallback((estimate: Estimate | null) => {
+    setState((s) => ({ ...s, estimate }));
+  }, []);
+
+  const openEstimate = React.useCallback(() => {
+    trackAction("form");
+    setState((s) => ({
+      ...s,
+      ...reopened(s),
+      mode: "estimate",
+      category: null,
+      taskIndex: null,
+      pkg: "basic",
+      step: "configure",
+    }));
+  }, []);
+
+  const setLineQuantity = React.useCallback((index: number, q: number) => {
+    setState((s) => withLines(s, (all) =>
+      all.map((l, i) => (i === index ? { ...l, quantity: clampQuantity(q) } : l)),
+    ));
+  }, []);
+
+  const removeLine = React.useCallback((index: number) => {
+    setState((s) => withLines(s, (all) => all.filter((_, i) => i !== index)));
+  }, []);
 
   // Opening picks the job but keeps whatever the customer already typed, so a
   // form closed by accident comes back filled in.
@@ -203,7 +260,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setQuantity = React.useCallback((q: number) => {
-    setState((s) => ({ ...s, quantity: Math.min(50, Math.max(1, Math.round(q || 1))) }));
+    setState((s) => ({ ...s, quantity: clampQuantity(q) }));
   }, []);
 
   const setPackage = React.useCallback((p: PackageId) => {
@@ -291,6 +348,11 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         categorySlug: snapshot.category?.slug ?? "",
         taskTitle: selected?.title ?? "",
         quantity: snapshot.quantity,
+        items: linesOf(snapshot).map((l) => ({
+          categorySlug: l.category.slug,
+          taskTitle: l.task.title,
+          quantity: l.quantity,
+        })),
         package: snapshot.pkg,
         description: snapshot.description,
         contactName: snapshot.contactName,
@@ -332,6 +394,11 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   const value: OrderContextValue = {
     ...state,
     task,
+    lines,
+    setEstimate,
+    openEstimate,
+    setLineQuantity,
+    removeLine,
     openOrder,
     openCustom,
     close,
@@ -373,6 +440,13 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       </div>
     </OrderContext.Provider>
   );
+}
+
+function withLines(
+  s: OrderState,
+  change: (lines: Estimate["lines"]) => Estimate["lines"],
+): OrderState {
+  return s.estimate ? { ...s, estimate: { ...s.estimate, lines: change(s.estimate.lines) } } : s;
 }
 
 /** Shows the form again without the error of an earlier attempt. */

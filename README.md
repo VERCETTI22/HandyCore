@@ -50,6 +50,20 @@ npm run db:generate  # after editing src/lib/server/schema.ts
 - Visits are counted without cookies or stored IP addresses; see
   `src/lib/server/analytics.ts`. Keep the privacy policy in step with it.
 
+## Instant estimate
+
+The `#estimate` section turns a description and photos into a starting price.
+It needs `ANTHROPIC_API_KEY`; without one the section is not on the site, and a
+Vercel preview shows sample answers instead.
+
+- The model only picks jobs from `src/lib/order-catalog.ts` and notes from
+  `src/lib/estimate.ts`. Prices are always calculated by our own code, so change
+  them in the catalogue. Never show text written by the model.
+- Each answer is paid for. Limits per visitor and for the whole site are in
+  `src/app/api/estimate/route.ts`; the spend limit in the Claude Console is the
+  final ceiling.
+- Keep the privacy policy in step with what is sent and to whom.
+
 ## Design system
 
 All tokens are defined once in `src/app/globals.css` under `@theme`:

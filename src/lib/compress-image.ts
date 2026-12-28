@@ -5,6 +5,9 @@
  */
 export const MAX_PHOTO_BYTES = 550 * 1024;
 
+/** Longest side, in pixels, of a photo sent for an instant estimate. */
+export const ESTIMATE_PHOTO_SIDE = 1024;
+
 /** Longest side and JPEG quality to try, best first. */
 const ATTEMPTS: [maxDim: number, quality: number][] = [
   [1600, 0.8],
@@ -30,6 +33,16 @@ export async function compressImage(file: File): Promise<Blob> {
     bitmap.close();
   }
   throw new Error("Photo could not be made small enough.");
+}
+
+/** A smaller copy for the instant estimate: enough to recognise the job, cheap to send. */
+export async function shrinkForEstimate(photo: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(photo);
+  try {
+    return await encode(bitmap, ESTIMATE_PHOTO_SIDE, 0.7);
+  } finally {
+    bitmap.close();
+  }
 }
 
 function encode(bitmap: ImageBitmap, maxDim: number, quality: number): Promise<Blob> {

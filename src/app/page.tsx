@@ -2,12 +2,14 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { Hero } from "@/components/sections/hero";
 import { Services } from "@/components/sections/services";
+import { Estimator } from "@/components/sections/estimator";
 import { BeforeAfter } from "@/components/sections/before-after";
 import { WhyChoose } from "@/components/sections/why-choose";
 import { HowItWorks } from "@/components/sections/how-it-works";
 import { Faq } from "@/components/sections/faq";
 import { Cta } from "@/components/sections/cta";
 import { business } from "@/lib/content";
+import { estimateMode } from "@/lib/server/estimate";
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -40,6 +42,7 @@ export default function Home() {
       <main id="main-content">
         <Hero />
         <Services />
+        {estimateMode() !== "off" && <Estimator />}
         <BeforeAfter />
         <WhyChoose />
         <HowItWorks />

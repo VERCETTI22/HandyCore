@@ -236,6 +236,28 @@ export function getCategory(slug: string) {
   return orderCategories.find((c) => c.slug === slug);
 }
 
+export const MAX_QUANTITY = 50;
+
+export function clampQuantity(value: unknown): number {
+  return Math.min(MAX_QUANTITY, Math.max(1, Math.round(Number(value) || 1)));
+}
+
+/** One job on a request that may hold several. */
+export type OrderLine = { category: OrderCategory; task: OrderTask; quantity: number };
+
+/** Looks a job up by the names a browser sends; undefined when we don't offer it. */
+export function findTask(slug: unknown, title: unknown): Omit<OrderLine, "quantity"> | undefined {
+  const category = orderCategories.find((c) => c.slug === slug);
+  const task = category?.tasks.find((t) => t.title === title);
+  return category && task && { category, task };
+}
+
+/** "3 doors" */
+export function quantityLabel(task: OrderTask, quantity: number): string {
+  const plural = task.unit.endsWith("ch") ? "es" : "s";
+  return `${quantity} ${task.unit}${quantity > 1 ? plural : ""}`;
+}
+
 /** Indicative estimate for a task given quantity and package. */
 export function estimateFor(
   task: OrderTask,
@@ -244,6 +266,13 @@ export function estimateFor(
 ): number {
   const factor = packages.find((p) => p.id === pkg)?.factor ?? 1;
   return Math.round(task.estimateFrom * Math.max(1, quantity) * factor);
+}
+
+export function estimateForLines(
+  lines: Pick<OrderLine, "task" | "quantity">[],
+  pkg: PackageId,
+): number {
+  return lines.reduce((sum, l) => sum + estimateFor(l.task, l.quantity, pkg), 0);
 }
 
 export function formatCad(amount: number): string {
