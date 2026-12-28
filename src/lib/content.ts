@@ -38,8 +38,8 @@ export const navLinks = [
 
 /* ---- Hero trust stats --------------------------------------------- */
 export const heroStats: { icon: string; value: string; label: string }[] = [
-  { icon: "⭐", value: "100+", label: "Happy customers" },
-  { icon: "🛡", value: "Fully", label: "Insured & vetted" },
+  { icon: "💳", value: "Upfront", label: "Pricing you approve" },
+  { icon: "🛡", value: "Insured", label: "For on-site work" },
   { icon: "⚡", value: "Same week", label: "Availability" },
 ];
 
@@ -145,7 +145,7 @@ export const steps: {
 export const faqs: { q: string; a: string }[] = [
   {
     q: "How much do you charge?",
-    a: "Every home and job is a little different, so we quote each one up front with no hidden fees. Most small jobs start around $80, and you'll always approve the price before we begin.",
+    a: "Every home and job is a little different, so we quote each one up front with no hidden fees. Small jobs start at $50, and you'll always approve the price before we begin.",
   },
   {
     q: "Do you bring your own tools?",

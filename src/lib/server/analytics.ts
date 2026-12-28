@@ -2,8 +2,9 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { eq, lt, ne, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { pageViews, visitSalts } from "./schema";
+import { pageViews, siteActions, visitSalts } from "./schema";
 import { TIME_ZONE, todayIso } from "@/lib/admin/format";
+import type { SiteAction } from "@/lib/track";
 
 /**
  * First-party visit counting without cookies or stored IP addresses.
@@ -26,16 +27,29 @@ export function deviceOf(userAgent: string): "mobile" | "tablet" | "desktop" {
   return "desktop";
 }
 
+/** Tags come from the address bar, so anything unusual is dropped. */
+function cleanTag(value: string): string {
+  const tag = value.trim().toLowerCase();
+  return /^[a-z0-9._-]{1,40}$/.test(tag) ? tag : "";
+}
+
 /**
  * Where the visit came from; a campaign tag wins over the referring site.
- * "" is a direct visit, null is a click within our own site.
+ * "" is a direct visit, null is a click within our own site. A tagged campaign
+ * is kept next to its source: "google-ads / tv".
  */
-export function sourceOf(utmSource: string, referrer: string, ownHost: string): string | null {
+export function sourceOf(
+  utmSource: string,
+  referrer: string,
+  ownHost: string,
+  utmCampaign = "",
+): string | null {
   const bare = (host: string) => host.replace(/^www\./, "");
   const from = URL.canParse(referrer) ? new URL(referrer).host : "";
   if (from && bare(from) === bare(ownHost)) return null;
-  const tag = utmSource.trim().toLowerCase();
-  if (/^[a-z0-9._-]{1,40}$/.test(tag)) return tag;
+  const tag = cleanTag(utmSource);
+  const campaign = cleanTag(utmCampaign);
+  if (tag) return campaign ? `${tag} / ${campaign}` : tag;
   return bare(from).slice(0, 100);
 }
 
@@ -57,12 +71,17 @@ async function saltForToday(): Promise<string> {
   if (created.length > 0) {
     // First visit of the day: forget yesterday's salt and very old visits.
     await db.delete(visitSalts).where(ne(visitSalts.day, day));
-    await db
-      .delete(pageViews)
-      .where(lt(pageViews.createdAt, sql`now() - make_interval(days => ${RETENTION_DAYS})`));
+    const oldest = sql`now() - make_interval(days => ${RETENTION_DAYS})`;
+    await db.delete(pageViews).where(lt(pageViews.createdAt, oldest));
+    await db.delete(siteActions).where(lt(siteActions.createdAt, oldest));
     return created[0].salt;
   }
   return (await read())!;
+}
+
+async function visitorHash(ip: string, userAgent: string): Promise<string> {
+  const salt = await saltForToday();
+  return createHash("sha256").update(`${salt}|${ip}|${userAgent}`).digest("hex").slice(0, 32);
 }
 
 export async function recordVisit(visit: {
@@ -71,11 +90,7 @@ export async function recordVisit(visit: {
   userAgent: string;
   ip: string;
 }) {
-  const salt = await saltForToday();
-  const visitor = createHash("sha256")
-    .update(`${salt}|${visit.ip}|${visit.userAgent}`)
-    .digest("hex")
-    .slice(0, 32);
+  const visitor = await visitorHash(visit.ip, visit.userAgent);
   await getDb().insert(pageViews).values({
     path: visit.path,
     source: visit.source,
@@ -84,8 +99,26 @@ export async function recordVisit(visit: {
   });
 }
 
+export async function recordAction(done: {
+  action: SiteAction;
+  source: string | null;
+  userAgent: string;
+  ip: string;
+}) {
+  const visitor = await visitorHash(done.ip, done.userAgent);
+  await getDb().insert(siteActions).values({ action: done.action, source: done.source, visitor });
+}
+
 export type DayStat = { day: string; views: number; visitors: number };
 export type Breakdown = { label: string; visitors: number };
+/** `source` is "" for direct visits and null where it is not known. */
+export type Channel = {
+  source: string | null;
+  visitors: number;
+  calls: number;
+  forms: number;
+  orders: number;
+};
 
 /** Midnight in Ottawa, `days - 1` days ago: the start of a range that includes today. */
 const startOf = (days: number) =>
@@ -97,7 +130,7 @@ export async function getAnalytics(days: number) {
   const previousFrom = startOf(days * 2);
 
   // A visitor's hash changes daily, so distinct hashes add up visits per day.
-  const breakdown = async (column: "path" | "source" | "device"): Promise<Breakdown[]> => {
+  const breakdown = async (column: "path" | "device"): Promise<Breakdown[]> => {
     const { rows } = await db.execute<Breakdown>(sql`
       select ${pageViews[column]} as label,
              count(distinct ${pageViews.visitor})::int as visitors
@@ -107,7 +140,7 @@ export async function getAnalytics(days: number) {
     return rows;
   };
 
-  const [series, totals, orderTotals, paths, sources, devices] = await Promise.all([
+  const [series, totals, orderTotals, actionTotals, paths, devices, channels] = await Promise.all([
     db.execute<DayStat>(sql`
       select to_char(d.day, 'YYYY-MM-DD') as day,
              count(v.id)::int as views,
@@ -130,19 +163,41 @@ export async function getAnalytics(days: number) {
       select count(*) filter (where created_at >= ${from})::int as orders,
              count(*) filter (where created_at < ${from})::int as prev_orders
       from handycore.orders where created_at >= ${previousFrom}`),
+    db.execute<{ calls: number; prev_calls: number }>(sql`
+      select count(distinct visitor) filter (where created_at >= ${from})::int as calls,
+             count(distinct visitor) filter (where created_at < ${from})::int as prev_calls
+      from ${siteActions} where action = 'call' and created_at >= ${previousFrom}`),
     breakdown("path"),
-    breakdown("source"),
     breakdown("device"),
+    // page views without a source are clicks inside the site, so they are left out
+    db.execute<Channel>(sql`
+      select source, sum(visitors)::int as visitors, sum(calls)::int as calls,
+             sum(forms)::int as forms, sum(orders)::int as orders
+      from (
+        select source, count(distinct visitor) as visitors, 0 as calls, 0 as forms, 0 as orders
+        from ${pageViews} where created_at >= ${from} and source is not null group by source
+        union all
+        select source, 0, count(distinct visitor) filter (where action = 'call'),
+               count(distinct visitor) filter (where action = 'form'), 0
+        from ${siteActions} where created_at >= ${from} group by source
+        union all
+        select source, 0, 0, 0, count(*)
+        from handycore.orders where created_at >= ${from} group by source
+      ) as parts
+      group by source
+      order by orders desc, calls desc, visitors desc, source
+      limit 20`),
   ]);
 
   const t = totals.rows[0];
   const o = orderTotals.rows[0];
+  const c = actionTotals.rows[0];
   return {
     series: series.rows,
-    current: { views: t.views, visitors: t.visitors, orders: o.orders },
-    previous: { views: t.prev_views, visitors: t.prev_visitors, orders: o.prev_orders },
+    current: { views: t.views, visitors: t.visitors, calls: c.calls, orders: o.orders },
+    previous: { views: t.prev_views, visitors: t.prev_visitors, calls: c.prev_calls, orders: o.prev_orders },
     paths,
-    sources,
     devices,
+    channels: channels.rows,
   };
 }

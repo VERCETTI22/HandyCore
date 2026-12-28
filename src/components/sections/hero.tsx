@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { motion, type Variants } from "framer-motion";
-import { MapPin, Phone, Star, ShieldCheck, Zap } from "lucide-react";
+import { MapPin, Phone, ShieldCheck, Wallet, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { useContactModal } from "@/components/ui/contact-modal";
@@ -18,7 +18,7 @@ const item: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.65, ease: [0.22, 1, 0.36, 1] } },
 };
 
-const STAT_ICONS = [Star, ShieldCheck, Zap];
+const STAT_ICONS = [Wallet, ShieldCheck, Zap];
 
 export function Hero() {
   const { openContactModal } = useContactModal();
@@ -60,7 +60,7 @@ export function Hero() {
                 className="flex items-center gap-2 rounded-xl border border-white/60 bg-paper/85 px-2.5 py-2 shadow-soft backdrop-blur-md"
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-brand-700">
-                  <Icon className="h-3.5 w-3.5" fill={i === 0 ? "currentColor" : "none"} />
+                  <Icon className="h-3.5 w-3.5" />
                 </span>
                 <span className="min-w-0 leading-tight">
                   <span className="block truncate text-[13px] font-extrabold text-ink">
@@ -145,7 +145,7 @@ export function Hero() {
                     className="flex items-center gap-3 rounded-2xl border border-line bg-paper/90 p-4 shadow-soft backdrop-blur-sm"
                   >
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-tint text-brand-700">
-                      <Icon className="h-5 w-5" fill={i === 0 ? "currentColor" : "none"} />
+                      <Icon className="h-5 w-5" />
                     </span>
                     <span className="leading-tight">
                       <span className="block text-sm font-extrabold text-ink">

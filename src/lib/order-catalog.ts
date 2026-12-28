@@ -176,13 +176,13 @@ export const orderCategories: OrderCategory[] = [
         title: 'Large TV (56" and up)',
         unit: "TV",
         estimateFrom: 130,
-        includes: ["Heavy-duty bracket", "Two-person safe hang", "Levelled"],
+        includes: ["Heavy-duty bracket", "Bracket into studs", "Levelled"],
       },
       {
         title: "Mount + in-wall cable concealment",
         unit: "TV",
         estimateFrom: 170,
-        includes: ["Mount & level", "Cables hidden in-wall", "Power/HDMI routed"],
+        includes: ["Mount & level", "HDMI & low-voltage cables hidden in-wall", "TV plugs into your existing outlet"],
       },
       {
         title: "Soundbar / shelf add-on",

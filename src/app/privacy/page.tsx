@@ -7,7 +7,7 @@ import { Footer } from "@/components/layout/footer";
 import { business } from "@/lib/content";
 import { hasDatabase } from "@/lib/server/db";
 
-const LAST_UPDATED = "December 27, 2026";
+const LAST_UPDATED = "December 28, 2026";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -89,7 +89,10 @@ export default function PrivacyPage() {
               {stored && (
                 <P>
                   We also count visits to our own pages: the page viewed, the site
-                  or campaign that led to it, and the type of device. See
+                  or campaign that led to it, the type of device, and whether our
+                  order form was opened or our phone number tapped. If you send a
+                  request, we save the site or campaign that led you to us with
+                  it. See
                   &ldquo;Cookies and tracking&rdquo; below.
                 </P>
               )}
@@ -103,6 +106,7 @@ export default function PrivacyPage() {
                   "Schedule and carry out the work you asked for",
                   "Contact you about your request or booking",
                   "Keep a reasonable record of the job",
+                  ...(stored ? ["See which ads and websites bring us requests"] : []),
                 ]}
               />
               <P>
@@ -167,7 +171,7 @@ export default function PrivacyPage() {
                 third-party tracking, and we do not run analytics that profile
                 you.{" "}
                 {stored &&
-                  "We count visits ourselves, without cookies. To avoid counting the same person twice in one day, we turn the IP address and browser type into an anonymous code using a random key that is deleted when the next day’s first visit arrives. We do not store the IP address with visits. "}
+                  "We count visits, order form openings and taps on our phone number ourselves, without cookies. To avoid counting the same person twice in one day, we turn the IP address and browser type into an anonymous code using a random key that is deleted when the next day’s first visit arrives. We do not store the IP address with visits. "}
                 Our hosting and security providers may use minimal, essential
                 technical storage needed to load the site securely and reliably.
               </P>

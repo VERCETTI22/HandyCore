@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Delta } from "@/components/admin/delta";
 import { Card, PageHeader, StatTile, Tabs } from "@/components/admin/ui";
 import { VisitsChart } from "@/components/admin/visits-chart";
-import { formatCount, formatDay } from "@/lib/admin/format";
+import { formatCount, formatDay, formatSource } from "@/lib/admin/format";
 import { firstParam, type SearchParams } from "@/lib/admin/params";
-import { getAnalytics, type Breakdown } from "@/lib/server/analytics";
+import { getAnalytics, type Breakdown, type Channel } from "@/lib/server/analytics";
 import { requireAdmin } from "@/lib/server/auth";
 
 export const metadata: Metadata = { title: "Аналитика" };
@@ -51,11 +51,48 @@ function BreakdownCard({
   );
 }
 
+function ChannelsCard({ rows }: { rows: Channel[] }) {
+  return (
+    <Card title="Откуда пришли" className="mt-5">
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted">Пока нет данных.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm tabular-nums">
+            <thead>
+              <tr className="text-left text-muted">
+                <th className="py-1.5 font-medium">Источник</th>
+                {["Визиты", "Форма", "Звонки", "Заявки"].map((h) => (
+                  <th key={h} className="py-1.5 pl-3 text-right sm:pl-4 font-medium">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.source ?? "unknown"} className="border-t border-line">
+                  <td className="py-2 break-all text-ink">{formatSource(r.source)}</td>
+                  {[r.visitors, r.forms, r.calls, r.orders].map((n, i) => (
+                    <td key={i} className="py-2 pl-3 text-right sm:pl-4 font-semibold text-ink">
+                      {formatCount(n)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default async function AnalyticsPage({ searchParams }: { searchParams: SearchParams }) {
   await requireAdmin();
   const requested = Number(firstParam((await searchParams).days));
   const days = RANGES.includes(requested) ? requested : 30;
-  const { series, current, previous, paths, sources, devices } = await getAnalytics(days);
+  const { series, current, previous, paths, devices, channels } = await getAnalytics(days);
   const rate = (orders: number, visitors: number) => (visitors ? (orders / visitors) * 100 : 0);
 
   return (
@@ -76,9 +113,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Se
           hint={<Delta now={current.visitors} before={previous.visitors} />}
         />
         <StatTile
-          label="Просмотры страниц"
-          value={formatCount(current.views)}
-          hint={<Delta now={current.views} before={previous.views} />}
+          label="Нажали «позвонить»"
+          value={formatCount(current.calls)}
+          hint={<Delta now={current.calls} before={previous.calls} />}
         />
         <StatTile
           label="Заявки"
@@ -121,13 +158,15 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Se
         </details>
       </Card>
 
-      <div className="mt-5 grid items-start gap-5 md:grid-cols-3">
-        <BreakdownCard title="Откуда пришли" rows={sources} label={(v) => v || "Напрямую"} />
+      <ChannelsCard rows={channels} />
+
+      <div className="mt-5 grid items-start gap-5 md:grid-cols-2">
         <BreakdownCard title="Страницы" rows={paths} label={(v) => (v === "/" ? "Главная" : v)} />
         <BreakdownCard title="Устройства" rows={devices} label={(v) => DEVICES[v] ?? v} />
       </div>
       <p className="mt-5 text-sm text-muted">
-        Человек считается один раз в день. Cookie не ставятся, IP-адреса не сохраняются, роботы и ваши
+        Человек считается один раз в день. «Форма» — открыли форму заказа, «Звонки» — нажали на номер
+        телефона; состоялся ли разговор, сайт не знает. Cookie не ставятся, IP-адреса не сохраняются, роботы и ваши
         собственные заходы не учитываются.
       </p>
     </>

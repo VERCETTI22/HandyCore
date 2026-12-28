@@ -8,6 +8,7 @@ import {
 } from "@/lib/order-catalog";
 import { business } from "@/lib/content";
 import { hasDatabase } from "@/lib/server/db";
+import { sourceOf } from "@/lib/server/analytics";
 import { saveOrder, type NewOrder } from "@/lib/server/orders";
 import { withinRateLimit } from "@/lib/server/rate-limit";
 
@@ -57,6 +58,13 @@ function clientIp(request: Request): string {
   const fwd = request.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
   return request.headers.get("x-real-ip") || "unknown";
+}
+
+/** What brought the customer to the site; null when the form didn't say. */
+function arrivalSource(arrival: unknown, host: string): string | null {
+  if (typeof arrival !== "object" || arrival === null) return null;
+  const { utm, referrer, campaign } = arrival as Record<string, unknown>;
+  return sourceOf(text(utm, 100), text(referrer, 2000), host, text(campaign, 100));
 }
 
 /** The shared limit. A database outage must not stop customers from ordering. */
@@ -251,6 +259,7 @@ export async function POST(request: Request) {
         lat,
         lng,
         preferredTime: whenText,
+        source: arrivalSource(body.arrival, request.headers.get("host") ?? ""),
       },
       attachments,
     ),

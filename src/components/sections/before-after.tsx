@@ -29,13 +29,6 @@ const projects: Project[] = [
     review: { quote: "Great", name: "Neel", initial: "N" },
   },
   {
-    title: "Exterior light fixture replaced",
-    tag: "Lighting",
-    before: "/projects/2-before.jpg",
-    after: "/projects/2-after.jpg",
-    review: { quote: "Awesome 👍", name: "Sandra", initial: "S" },
-  },
-  {
     // no written feedback left for this job — photos speak for themselves
     title: "Floating shelves installed",
     tag: "Shelving",
@@ -43,15 +36,10 @@ const projects: Project[] = [
     after: "/projects/3-after.jpg",
   },
   {
-    title: "Hardwired smoke & CO alarm",
-    tag: "General Repairs",
-    before: "/projects/4-before.jpg",
-    after: "/projects/4-after.jpg",
-    review: {
-      quote: "Conscientious, polite, communicative, adaptable.",
-      name: "Danl",
-      initial: "D",
-    },
+    title: "Two-door cabinet assembled",
+    tag: "Furniture Assembly",
+    before: "/projects/5-before.jpg",
+    after: "/projects/5-after.jpg",
   },
 ];
 
@@ -77,7 +65,12 @@ export function BeforeAfter() {
 
         <div className="mx-auto mt-14 grid max-w-5xl gap-5 sm:gap-6 lg:grid-cols-2">
           {projects.map((project, i) => (
-            <Reveal key={project.title} delay={i % 2}>
+            <Reveal
+              key={project.title}
+              delay={i % 2}
+              // an unpaired last card keeps its column width and sits centred
+              className="lg:last:odd:col-span-2 lg:last:odd:mx-auto lg:last:odd:w-[calc(50%-0.75rem)]"
+            >
               <article className="flex h-full flex-col overflow-hidden rounded-3xl bg-ink-800 ring-1 ring-white/10">
                 <div className="grid grid-cols-2 gap-[3px]">
                   <ProjectImage

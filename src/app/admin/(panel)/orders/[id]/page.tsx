@@ -12,7 +12,7 @@ import {
   OrderBadge,
   PageHeader,
 } from "@/components/admin/ui";
-import { formatCents, formatDateTime } from "@/lib/admin/format";
+import { formatCents, formatDateTime, formatSource } from "@/lib/admin/format";
 import { groupOf, ORDER_GROUPS, ORDER_STATUS_LABEL } from "@/lib/admin/order-status";
 import { isUuid } from "@/lib/admin/params";
 import { requireAdmin } from "@/lib/server/auth";
@@ -62,6 +62,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     ["Срочность", order.timing],
     ["Оценка на сайте", order.estimateCents === null ? null : `от ${formatCents(order.estimateCents)}`],
     ["Удобное время", order.preferredTime],
+    ["Откуда пришёл", order.source === null ? null : formatSource(order.source)],
     ["Причина отмены", order.cancelReason],
   ].filter((row): row is [string, string] => Boolean(row[1]));
 

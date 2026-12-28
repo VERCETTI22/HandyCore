@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { InvoiceItem } from "@/lib/admin/invoice-math";
+import type { SiteAction } from "@/lib/track";
 
 /**
  * Everything lives in its own Postgres schema instead of `public`. Hosted
@@ -122,6 +123,8 @@ export const orders = hc
       preferredTime: text("preferred_time").notNull().default(""),
       adminNotes: text("admin_notes").notNull().default(""),
       cancelReason: text("cancel_reason").notNull().default(""),
+      /** same values as page_views.source; null when it is not known */
+      source: text("source"),
       closedAt: at("closed_at"),
       createdAt: createdAt(),
     },
@@ -240,6 +243,21 @@ export const pageViews = hc
       createdAt: createdAt(),
     },
     (t) => [index("page_views_created_idx").on(t.createdAt)],
+  )
+  .enableRLS();
+
+/** Taps on the phone number and openings of the order form. */
+export const siteActions = hc
+  .table(
+    "site_actions",
+    {
+      id: id(),
+      action: text("action").$type<SiteAction>().notNull(),
+      source: text("source"),
+      visitor: text("visitor").notNull(),
+      createdAt: createdAt(),
+    },
+    (t) => [index("site_actions_created_idx").on(t.createdAt)],
   )
   .enableRLS();
 
