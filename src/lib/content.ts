@@ -91,6 +91,50 @@ export const services: Service[] = [
   },
 ];
 
+/* ---- Projects ------------------------------------------------------ */
+/**
+ * Finished jobs, shown in this order. To add one, put the photos in
+ * public/projects (portrait works best, at least 800px wide, location data
+ * removed because the repository is public) and add an entry here.
+ */
+export type ProjectPhoto = {
+  src: string;
+  /** CSS object-position: which part stays visible when the photo is cropped */
+  position?: string;
+};
+
+export type Project = {
+  title: string;
+  tag: string;
+  after: ProjectPhoto;
+  /** optional — without it the card shows the finished job only */
+  before?: ProjectPhoto;
+  /** optional — real customer feedback only, first name and no location */
+  review?: { quote: string; name: string };
+};
+
+export const projects: Project[] = [
+  {
+    title: '85" TV wall-mount & cable setup',
+    tag: "TV Mounting",
+    after: { src: "/projects/1-after.jpg", position: "48% 50%" },
+    before: { src: "/projects/1-before.jpg", position: "42% 50%" },
+    review: { quote: "Great", name: "Neel" },
+  },
+  {
+    title: "Floating shelves installed",
+    tag: "Shelving",
+    after: { src: "/projects/3-after.jpg", position: "50% 20%" },
+    before: { src: "/projects/3-before.jpg", position: "55% 50%" },
+  },
+  {
+    title: "Two-door cabinet assembled",
+    tag: "Furniture Assembly",
+    after: { src: "/projects/5-after.jpg", position: "100% 50%" },
+    before: { src: "/projects/5-before.jpg", position: "100% 50%" },
+  },
+];
+
 /* ---- Why choose HandyCore ----------------------------------------- */
 export const reasons: { icon: LucideIcon; title: string; blurb: string }[] = [
   {

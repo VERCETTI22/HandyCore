@@ -1,47 +1,9 @@
-import Image from "next/image";
-import { Container } from "@/components/ui/container";
+import { ArrowRight } from "lucide-react";
+import { ContactModalButton } from "@/components/ui/contact-modal";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { Reveal } from "@/components/ui/reveal";
-import { cn } from "@/lib/utils";
-
-/** Real customer feedback, published with first name only and no location. */
-type Review = {
-  quote: string;
-  name: string;
-  initial: string;
-};
-
-type Project = {
-  title: string;
-  tag: string;
-  before: string;
-  after: string;
-  /** optional — a card shows just the photos until a real review exists */
-  review?: Review;
-};
-
-const projects: Project[] = [
-  {
-    title: '85" TV wall-mount & cable setup',
-    tag: "TV Mounting",
-    before: "/projects/1-before.jpg",
-    after: "/projects/1-after.jpg",
-    review: { quote: "Great", name: "Neel", initial: "N" },
-  },
-  {
-    // no written feedback left for this job — photos speak for themselves
-    title: "Floating shelves installed",
-    tag: "Shelving",
-    before: "/projects/3-before.jpg",
-    after: "/projects/3-after.jpg",
-  },
-  {
-    title: "Two-door cabinet assembled",
-    tag: "Furniture Assembly",
-    before: "/projects/5-before.jpg",
-    after: "/projects/5-after.jpg",
-  },
-];
+import { ProjectCard } from "@/components/sections/project-card";
+import { ProjectRow } from "@/components/sections/project-row";
+import { projects } from "@/lib/content";
 
 export function BeforeAfter() {
   return (
@@ -54,95 +16,42 @@ export function BeforeAfter() {
         aria-hidden
         className="pointer-events-none absolute left-1/2 top-0 h-64 w-[32rem] -translate-x-1/2 rounded-full bg-brand/10 blur-3xl"
       />
-      <Container className="relative">
-        <SectionHeading
-          eyebrow="Projects & Reviews"
-          title="Real work, real homes"
-          description="A few recent jobs around Ottawa — the before, the after, and what the homeowner said."
-          align="center"
-          tone="dark"
-        />
-
-        <div className="mx-auto mt-14 grid max-w-5xl gap-5 sm:gap-6 lg:grid-cols-2">
-          {projects.map((project, i) => (
-            <Reveal
-              key={project.title}
-              delay={i % 2}
-              // an unpaired last card keeps its column width and sits centred
-              className="lg:last:odd:col-span-2 lg:last:odd:mx-auto lg:last:odd:w-[calc(50%-0.75rem)]"
-            >
-              <article className="flex h-full flex-col overflow-hidden rounded-3xl bg-ink-800 ring-1 ring-white/10">
-                <div className="grid grid-cols-2 gap-[3px]">
-                  <ProjectImage
-                    src={project.before}
-                    alt={`${project.title} — before`}
-                    label="Before"
-                  />
-                  <ProjectImage
-                    src={project.after}
-                    alt={`${project.title} — after`}
-                    label="After"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-3 px-5 py-4">
-                  <h3 className="text-[15px] font-bold text-white">{project.title}</h3>
-                  <span className="spec-label shrink-0 text-white/40">{project.tag}</span>
-                </div>
-
-                {project.review && (
-                  <div className="mt-auto flex items-center gap-3 border-t border-white/10 px-5 py-4">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white">
-                      {project.review.initial}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-[15px] leading-snug text-white/80">
-                        “{project.review.quote}”
-                      </span>
-                      <span className="mt-0.5 block text-xs font-semibold text-white/45">
-                        {project.review.name}
-                      </span>
-                    </span>
-                  </div>
-                )}
-              </article>
-            </Reveal>
-          ))}
-        </div>
-      </Container>
+      <ProjectRow
+        heading={
+          <SectionHeading
+            eyebrow="Projects & Reviews"
+            title="Real work, real homes"
+            description="Recent jobs around Ottawa. Tap Before to see where each one started."
+            tone="dark"
+          />
+        }
+      >
+        {projects.map((project) => (
+          <ProjectCard key={project.title} project={project} />
+        ))}
+        <NextProjectCard />
+      </ProjectRow>
     </section>
   );
 }
 
-function ProjectImage({
-  src,
-  alt,
-  label,
-}: {
-  src: string;
-  alt: string;
-  label: "Before" | "After";
-}) {
-  const isAfter = label === "After";
+/** Closes the row with a way to book, so it never ends on empty space. */
+function NextProjectCard() {
   return (
-    <div className="relative aspect-square overflow-hidden">
-      <Image
-        src={src}
-        alt={alt}
-        fill
-        sizes="(min-width: 1024px) 24vw, 46vw"
-        className="object-cover"
-      />
-      <span
-        className={cn(
-          "absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider",
-          isAfter
-            ? "bg-brand text-ink"
-            : "bg-ink/70 text-white/85 backdrop-blur-sm",
-        )}
-      >
-        {label}
-      </span>
+    <div className="flex h-full flex-col justify-between rounded-3xl bg-ink-800 p-7 ring-1 ring-inset ring-brand/40">
+      <span className="spec-label text-brand">Your home</span>
+      <div>
+        <h3 className="text-[1.75rem] font-extrabold leading-[1.1] text-white">
+          Your project could be next
+        </h3>
+        <p className="mt-4 text-[15px] leading-relaxed text-white/60">
+          Tell us what needs doing and get a clear price before any work begins.
+        </p>
+        <ContactModalButton size="md" className="mt-7">
+          Get Free Quote
+          <ArrowRight className="h-4 w-4" />
+        </ContactModalButton>
+      </div>
     </div>
   );
 }
