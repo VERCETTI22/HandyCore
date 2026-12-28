@@ -3,6 +3,7 @@ import { asc } from "drizzle-orm";
 import { ActionForm, ConfirmButton, SubmitButton } from "@/components/admin/form";
 import { Card, Field, inputClass, PageHeader } from "@/components/admin/ui";
 import { formatDateTime } from "@/lib/admin/format";
+import { entryLink } from "@/lib/server/admin-door";
 import { requireOwner } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
 import { admins } from "@/lib/server/schema";
@@ -81,21 +82,32 @@ export default async function TeamPage() {
             ))}
           </ul>
         </Card>
-        <Card title="Добавить админа">
-          <ActionForm action={inviteAdmin} className="space-y-4">
-            <Field label="Имя">
-              <input name="name" required maxLength={80} className={inputClass} />
-            </Field>
-            <Field label="Email">
-              <input name="email" type="email" required maxLength={160} className={inputClass} />
-            </Field>
-            <SubmitButton className="w-full">Отправить приглашение</SubmitButton>
-            <p className="text-xs text-muted">
-              Админ видит заказы, инвойсы и аналитику. Реквизиты, команда и удаление заказов доступны
-              только вам.
+        <div className="space-y-5">
+          <Card title="Добавить админа">
+            <ActionForm action={inviteAdmin} className="space-y-4">
+              <Field label="Имя">
+                <input name="name" required maxLength={80} className={inputClass} />
+              </Field>
+              <Field label="Email">
+                <input name="email" type="email" required maxLength={160} className={inputClass} />
+              </Field>
+              <SubmitButton className="w-full">Отправить приглашение</SubmitButton>
+              <p className="text-xs text-muted">
+                Админ видит заказы, инвойсы и аналитику. Реквизиты, команда и удаление заказов доступны
+                только вам.
+              </p>
+            </ActionForm>
+          </Card>
+          <Card title="Ссылка для входа">
+            <p className="rounded-xl bg-surface p-3 text-sm break-all text-ink select-all">
+              {entryLink()}
             </p>
-          </ActionForm>
-        </Card>
+            <p className="mt-3 text-xs text-muted">
+              На новом устройстве сначала откройте эту ссылку. Без неё админка выглядит как
+              несуществующая страница. Сохраните ссылку в закладки и давайте её только админам.
+            </p>
+          </Card>
+        </div>
       </div>
     </>
   );

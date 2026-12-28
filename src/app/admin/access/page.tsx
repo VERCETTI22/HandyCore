@@ -3,11 +3,13 @@ import Link from "next/link";
 import { AuthCard } from "@/components/admin/auth-card";
 import { ActionForm, SubmitButton } from "@/components/admin/form";
 import { Field, inputClass } from "@/components/admin/ui";
+import { requireDoor } from "@/lib/server/admin-door";
 import { requestAccessLink } from "../actions/auth";
 
 export const metadata: Metadata = { title: "Ссылка для входа" };
 
-export default function AccessPage() {
+export default async function AccessPage() {
+  await requireDoor();
   return (
     <AuthCard title="Задать пароль" text="Пришлём на почту ссылку, по которой можно задать новый пароль.">
       <ActionForm action={requestAccessLink} className="space-y-4">
