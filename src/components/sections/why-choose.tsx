@@ -4,7 +4,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Button } from "@/components/ui/button";
 import { reasons } from "@/lib/content";
 
-const badges = ["Fully insured", "Police-checked", "Satisfaction guaranteed"];
+const badges = ["Insured", "Passed a police check", "We stand behind our work"];
 
 export function WhyChoose() {
   return (
