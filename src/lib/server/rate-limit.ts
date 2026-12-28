@@ -43,3 +43,16 @@ export function clientIp(headers: Headers): string {
     "unknown"
   );
 }
+
+/**
+ * The key to limit an address by. One IPv6 customer owns a whole /64 network,
+ * so counting single addresses would let them start over at will.
+ */
+export function networkOf(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  return [...left, ...Array<string>(gap).fill("0"), ...right].slice(0, 4).join(":");
+}

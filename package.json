@@ -12,6 +12,7 @@
     "db:migrate": "tsx scripts/migrate.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@radix-ui/react-accordion": "^1.2.16",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",

@@ -20,8 +20,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { estimateFor, formatCad, packages } from "@/lib/order-catalog";
-import { useOrder, type OrderStep } from "./order-context";
+import {
+  estimateFor,
+  estimateForLines,
+  formatCad,
+  packages,
+  quantityLabel,
+  type PackageId,
+} from "@/lib/order-catalog";
+import { stepsForMode, useOrder, type OrderStep } from "./order-context";
 import { PhotoUploader } from "./photo-uploader";
 import { MapPicker } from "./map-picker";
 import { DateTimePicker } from "./date-time-picker";
@@ -35,8 +42,6 @@ const STEP_LABELS: Record<OrderStep, string> = {
   details: "Details & photos",
   summary: "Review & confirm",
 };
-const STEP_INDEX: OrderStep[] = ["task", "configure", "details", "summary"];
-const CUSTOM_STEPS: OrderStep[] = ["details", "summary"];
 
 export function OrderModal() {
   const order = useOrder();
@@ -158,7 +163,7 @@ export function OrderModal() {
 /* ------------------------------------------------------------------ */
 function ModalHeader() {
   const { mode, step, goBack, close } = useOrder();
-  const steps = mode === "custom" ? CUSTOM_STEPS : STEP_INDEX;
+  const steps = stepsForMode(mode);
   const activeIndex = steps.indexOf(step);
 
   return (
@@ -257,7 +262,8 @@ function TaskStep() {
 }
 
 function ConfigureStep() {
-  const { category, task, quantity, setQuantity, pkg, setPackage } = useOrder();
+  const { mode, category, task, quantity, setQuantity, pkg, setPackage } = useOrder();
+  if (mode === "estimate") return <EstimateConfigure />;
   if (!task) return null;
   const estimate = estimateFor(task, quantity, pkg);
 
@@ -292,24 +298,78 @@ function ConfigureStep() {
         <QuantityStepper value={quantity} onChange={setQuantity} />
       </div>
 
-      {/* package */}
-      <div>
-        <span className="block font-semibold text-ink">Timing</span>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {packages.map((p) => (
-            <PackageCard
-              key={p.id}
-              name={p.name}
-              tagline={p.tagline}
-              factor={p.factor}
-              selected={pkg === p.id}
-              onSelect={() => setPackage(p.id)}
-            />
-          ))}
-        </div>
-      </div>
+      <TimingChoice pkg={pkg} onSelect={setPackage} />
 
       <EstimateBar estimate={estimate} />
+    </div>
+  );
+}
+
+/** The jobs an instant estimate found, open to the customer's corrections. */
+function EstimateConfigure() {
+  const { lines, setLineQuantity, removeLine, pkg, setPackage } = useOrder();
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <span className="spec-label text-muted">Your estimate</span>
+        <h3 className="mt-1 text-xl font-extrabold text-ink">Check the jobs</h3>
+        <p className="mt-1 text-sm text-muted">Change the quantity or remove what you don&apos;t need.</p>
+      </div>
+      <ul className="flex flex-col gap-3">
+        {lines.map((line, i) => (
+          <li key={line.task.title} className="rounded-2xl border border-line bg-paper p-4">
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block font-bold text-ink">{line.task.title}</span>
+                <span className="mt-0.5 block text-[13px] text-muted">
+                  {line.task.includes.join(" · ")}
+                </span>
+              </span>
+              {lines.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removeLine(i)}
+                  aria-label={`Remove ${line.task.title}`}
+                  className="-mr-1.5 -mt-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <QuantityStepper value={line.quantity} onChange={(q) => setLineQuantity(i, q)} />
+              <span className="text-right text-sm text-muted">
+                {quantityLabel(line.task, line.quantity)} · from{" "}
+                <span className="font-extrabold text-ink">
+                  {formatCad(estimateFor(line.task, line.quantity, pkg))}
+                </span>
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <TimingChoice pkg={pkg} onSelect={setPackage} />
+      <EstimateBar estimate={estimateForLines(lines, pkg)} />
+    </div>
+  );
+}
+
+function TimingChoice({ pkg, onSelect }: { pkg: PackageId; onSelect: (p: PackageId) => void }) {
+  return (
+    <div>
+      <span className="block font-semibold text-ink">Timing</span>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {packages.map((p) => (
+          <PackageCard
+            key={p.id}
+            name={p.name}
+            tagline={p.tagline}
+            factor={p.factor}
+            selected={pkg === p.id}
+            onSelect={() => onSelect(p.id)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -522,7 +582,7 @@ function SummaryStep() {
     mode,
     category,
     task,
-    quantity,
+    lines,
     pkg,
     description,
     address,
@@ -539,29 +599,37 @@ function SummaryStep() {
     errorMessage,
   } = useOrder();
   const isCustom = mode === "custom";
-  if (!isCustom && !task) return null;
+  if (!isCustom && lines.length === 0) return null;
   const pinned = lat !== null && lng !== null;
-  const estimate = task ? estimateFor(task, quantity, pkg) : 0;
+  const estimate = estimateForLines(lines, pkg);
   const pkgName = packages.find((p) => p.id === pkg)?.name;
 
   return (
     <div className="flex flex-col gap-5">
       <div className="rounded-2xl border border-line bg-surface p-5">
         <span className="spec-label text-muted">
-          {isCustom ? "Custom request" : category?.title}
+          {isCustom ? "Custom request" : (category?.title ?? "Instant estimate")}
         </span>
         <h3 className="mt-1 text-lg font-extrabold text-ink">
-          {isCustom ? "Your request" : task?.title}
+          {task?.title ?? "Your request"}
         </h3>
 
         <dl className="mt-4 flex flex-col gap-2.5 text-sm">
-          {!isCustom && task && (
+          {task ? (
             <>
               <Row label="Includes" value={task.includes.join(" · ")} />
-              <Row label="Quantity" value={`${quantity} ${task.unit}${quantity > 1 ? "s" : ""}`} />
-              <Row label="Timing" value={pkgName ?? ""} />
+              <Row label="Quantity" value={quantityLabel(task, lines[0].quantity)} />
             </>
+          ) : (
+            lines.map((l) => (
+              <Row
+                key={l.task.title}
+                label={quantityLabel(l.task, l.quantity)}
+                value={`${l.task.title}, from ${formatCad(estimateFor(l.task, l.quantity, pkg))}`}
+              />
+            ))
           )}
+          {!isCustom && <Row label="Timing" value={pkgName ?? ""} />}
           {(description || isCustom) && (
             <Row label={isCustom ? "Details" : "Notes"} value={description || "—"} />
           )}
@@ -609,7 +677,7 @@ function ModalFooter() {
   const {
     mode,
     step,
-    task,
+    lines,
     goTo,
     submit,
     status,
@@ -631,7 +699,7 @@ function ModalFooter() {
   return (
     <div className="border-t border-line px-5 py-4 sm:px-7">
       {step === "configure" && (
-        <Button size="lg" className="w-full" onClick={() => goTo("details")} disabled={!task}>
+        <Button size="lg" className="w-full" onClick={() => goTo("details")} disabled={lines.length === 0}>
           Continue <ArrowRight className="h-4 w-4" />
         </Button>
       )}

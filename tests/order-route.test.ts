@@ -76,3 +76,35 @@ test("saves what brought the customer, and accepts an order without it", async (
   const saved = await db.select({ source: orders.source }).from(orders).orderBy(orders.number);
   expect(saved.map((o) => o.source)).toEqual(["google-ads / tv", null, null]);
 });
+
+test("an instant estimate becomes one order priced from the catalogue", async () => {
+  const db = await startDatabase();
+  const items = [
+    { categorySlug: "tv-mounting", taskTitle: 'Large TV (56" and up)', quantity: 1 },
+    { categorySlug: "furniture-assembly", taskTitle: "Shelving / bookcase", quantity: 3, price: 1 },
+  ];
+  expect((await order({ mode: "estimate", items, package: "express" })).status).toBe(200);
+  const [saved] = await db.select().from(orders);
+  expect(saved).toMatchObject({
+    title: 'Large TV (56" and up) + Shelving / bookcase',
+    category: "Instant estimate",
+    quantity: "1 TV, 3 units",
+    estimateCents: 44_400, // (130 + 3 × 75) with the express 25%, rounded per job
+  });
+  for (const bad of [[], "junk", [{ ...items[0], taskTitle: "Free house" }], Array(9).fill(items[0])]) {
+    expect((await order({ mode: "estimate", items: bad })).status).toBe(400);
+  }
+});
+
+test("a single catalogue job is still accepted the way it was", async () => {
+  const db = await startDatabase();
+  const job = { mode: "catalog", categorySlug: "door-repair", taskTitle: "Hinge repair or replacement", quantity: 2 };
+  expect((await order(job)).status).toBe(200);
+  const [saved] = await db.select().from(orders);
+  expect(saved).toMatchObject({
+    title: "Hinge repair or replacement",
+    category: "Door Repair",
+    quantity: "2 doors",
+    estimateCents: 16_000,
+  });
+});

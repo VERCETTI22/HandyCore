@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import {
-  getCategory,
+  clampQuantity,
   estimateFor,
+  estimateForLines,
+  findTask,
   formatCad,
   packages,
+  quantityLabel,
+  type OrderLine,
   type PackageId,
 } from "@/lib/order-catalog";
+import { MAX_LINES } from "@/lib/estimate";
 import { business } from "@/lib/content";
 import { hasDatabase } from "@/lib/server/db";
 import { sourceOf } from "@/lib/server/analytics";
@@ -180,28 +185,36 @@ export async function POST(request: Request) {
     subtitle = "Something else on the list";
     rows.push({ label: "Details", value: description });
   } else {
-    const category = getCategory(text(body.categorySlug, 80));
-    if (!category) {
-      return NextResponse.json({ error: "Unknown service category." }, { status: 400 });
+    const lines = orderLines(body);
+    if (!lines) {
+      return NextResponse.json({ error: "Unknown service." }, { status: 400 });
     }
-    const task = category.tasks.find((t) => t.title === body.taskTitle);
-    if (!task) {
-      return NextResponse.json({ error: "Unknown task." }, { status: 400 });
-    }
-    const quantity = Math.min(50, Math.max(1, Math.round(Number(body.quantity) || 1)));
     const pkg: PackageId = body.package === "express" ? "express" : "basic";
-    const estimate = estimateFor(task, quantity, pkg);
+    const estimate = estimateForLines(lines, pkg);
     const pkgName = packages.find((p) => p.id === pkg)?.name ?? pkg;
-
-    const quantityText = `${quantity} ${task.unit}${quantity > 1 ? "s" : ""}`;
+    const quantityText = lines.map((l) => quantityLabel(l.task, l.quantity)).join(", ");
     job = { quantity: quantityText, timing: pkgName, estimateCents: estimate * 100 };
 
-    subject = `New service request — ${task.title}`;
-    title = task.title;
-    subtitle = category.title;
+    const [first] = lines;
+    if (lines.length === 1) {
+      title = first.task.title;
+      rows.push(
+        { label: "Includes", value: first.task.includes.join(" · ") },
+        { label: "Quantity", value: quantityText },
+      );
+    } else {
+      title = lines.map((l) => l.task.title).join(" + ");
+      for (const l of lines) {
+        const price = formatCad(estimateFor(l.task, l.quantity, pkg));
+        rows.push({
+          label: quantityLabel(l.task, l.quantity),
+          value: `${l.task.title}, from ${price}`,
+        });
+      }
+    }
+    subject = `New service request — ${first.task.title}${lines.length > 1 ? ` + ${lines.length - 1} more` : ""}`;
+    subtitle = body.mode === "estimate" ? "Instant estimate" : first.category.title;
     rows.push(
-      { label: "Includes", value: task.includes.join(" · ") },
-      { label: "Quantity", value: quantityText },
       { label: "Timing", value: pkgName },
       { label: "Estimate", value: `from ${formatCad(estimate)} (indicative)` },
     );
@@ -437,6 +450,20 @@ async function sendTelegram({
 }
 
 /* ---- helpers ------------------------------------------------------ */
+/** The jobs ordered, priced from our own catalogue; null if any is unknown. */
+function orderLines(body: IncomingOrder): OrderLine[] | null {
+  const raw: unknown[] =
+    body.mode === "estimate" ? (Array.isArray(body.items) ? body.items : []) : [body];
+  if (raw.length === 0 || raw.length > MAX_LINES) return null;
+  const lines: OrderLine[] = [];
+  for (const item of raw) {
+    const { categorySlug, taskTitle, quantity } = (item ?? {}) as Record<string, unknown>;
+    const found = findTask(categorySlug, taskTitle);
+    if (!found) return null;
+    lines.push({ ...found, quantity: clampQuantity(quantity) });
+  }
+  return lines;
+}
 function text(v: unknown, max: number): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 }

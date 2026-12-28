@@ -6,6 +6,7 @@ import { Logo } from "@/components/ui/logo";
 import { Footer } from "@/components/layout/footer";
 import { business } from "@/lib/content";
 import { hasDatabase } from "@/lib/server/db";
+import { estimateMode } from "@/lib/server/estimate";
 
 const LAST_UPDATED = "December 28, 2026";
 
@@ -21,6 +22,8 @@ export default function PrivacyPage() {
   // Read at build time. Connecting the database takes a new deployment, so this
   // page starts to mention it exactly when requests and visits are first stored.
   const stored = hasDatabase();
+  // The same goes for the instant estimate and its AI key.
+  const estimates = estimateMode() !== "off";
   return (
     <>
       <header className="border-b border-line">
@@ -86,6 +89,13 @@ export default function PrivacyPage() {
                 <strong>not</strong> collect payment card details, banking
                 information, or government identifiers on this website.
               </P>
+              {estimates && (
+                <P>
+                  If you ask for an instant estimate, we also process the text and
+                  photos you enter there, even if you don&apos;t go on to book. We
+                  don&apos;t save them on our side unless you send us a request.
+                </P>
+              )}
               {stored && (
                 <P>
                   We also count visits to our own pages: the page viewed, the site
@@ -103,6 +113,9 @@ export default function PrivacyPage() {
               <UL
                 items={[
                   "Respond to your request and prepare an honest quote",
+                  ...(estimates
+                    ? ["Match your description and photos to our price list when you ask for an instant estimate"]
+                    : []),
                   "Schedule and carry out the work you asked for",
                   "Contact you about your request or booking",
                   "Keep a reasonable record of the job",
@@ -117,7 +130,7 @@ export default function PrivacyPage() {
 
             <Section title="4. Your consent">
               <P>
-                By submitting the form, you consent to us collecting and using
+                By submitting the form{estimates && " or asking for an instant estimate"}, you consent to us collecting and using
                 your personal information for the purposes described above. You
                 may withdraw your consent at any time by contacting us (see
                 &ldquo;Contact us&rdquo; below), subject to legal or contractual
@@ -133,6 +146,14 @@ export default function PrivacyPage() {
                 removes embedded metadata such as GPS location tags. Please avoid
                 including other people or sensitive details in your photos.
               </P>
+              {estimates && (
+                <P>
+                  When you ask for an instant estimate, smaller copies of your
+                  photos are read by an AI service to recognise the job. The
+                  result is a starting price, not a decision about you, and a
+                  person confirms the final price.
+                </P>
+              )}
             </Section>
 
             <Section title="6. Service providers and international transfers">
@@ -146,6 +167,11 @@ export default function PrivacyPage() {
                   ...(stored
                     ? [
                         "Supabase — database hosting, used to store your request, photos and invoices. Our database is located in Canada.",
+                      ]
+                    : []),
+                  ...(estimates
+                    ? [
+                        "Anthropic — artificial intelligence, used only when you ask for an instant estimate. It receives the text and photos you enter there, but not your name, contact details or address unless you write them in the text. It may process data in the United States and other countries, and normally deletes it within 30 days. It can keep it longer if the law requires it or to deal with misuse of its service.",
                       ]
                     : []),
                   "Resend — email delivery, used to send your request to our business inbox. May process data in the United States.",
@@ -194,6 +220,8 @@ export default function PrivacyPage() {
                 anonymize it. Requests are stored{" "}
                 {stored && "in our private database, "}in our business email inbox
                 and in a private Telegram chat.
+                {estimates &&
+                  " To prevent abuse, we count instant estimates per internet connection using a scrambled form of the IP address, not the address itself."}
                 {stored && " Visit counts are deleted after about 13 months."}
               </P>
             </Section>
