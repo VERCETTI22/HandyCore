@@ -18,7 +18,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await db.execute(sql`truncate handycore.admins, handycore.orders, handycore.invoices,
-    handycore.settings, handycore.page_views, handycore.visit_salts, handycore.rate_limits cascade`);
+    handycore.settings, handycore.page_views, handycore.site_actions, handycore.visit_salts, handycore.rate_limits cascade`);
   vi.unstubAllEnvs();
 });
 
@@ -237,15 +237,32 @@ test("counts a visitor once a day and compares periods", async () => {
     createdAt: sql`now() - interval '8 days'`,
   });
   const a = await analytics.getAnalytics(7);
-  expect(a.current).toEqual({ views: 3, visitors: 2, orders: 0 });
-  expect(a.previous).toEqual({ views: 1, visitors: 1, orders: 0 });
+  expect(a.current).toEqual({ views: 3, visitors: 2, calls: 0, orders: 0 });
+  expect(a.previous).toEqual({ views: 1, visitors: 1, calls: 0, orders: 0 });
   expect(a.series).toHaveLength(7);
   expect(a.series.at(-1)).toMatchObject({ views: 3, visitors: 2 });
-  expect(a.sources).toEqual([
-    { label: "", visitors: 1 },
-    { label: "google.com", visitors: 1 },
+  const none = { calls: 0, forms: 0, orders: 0 };
+  expect(a.channels).toEqual([
+    { source: "", visitors: 1, ...none },
+    { source: "google.com", visitors: 1, ...none },
   ]);
   expect(a.devices).toEqual([{ label: "mobile", visitors: 2 }]);
+});
+
+test("shows calls, form openings and orders next to the source that brought them", async () => {
+  const ad = { source: "google-ads / tv", userAgent: phone, ip: "203.0.113.5" };
+  await analytics.recordVisit({ path: "/", ...ad });
+  await analytics.recordAction({ action: "call", ...ad });
+  await analytics.recordAction({ action: "call", ...ad }); // a second tap is the same person
+  await analytics.recordAction({ action: "form", ...ad });
+  await orderStore.saveOrder({ ...newOrder, source: ad.source }, []);
+  await orderStore.saveOrder(newOrder, []); // from before sources were saved
+  const { channels, current } = await analytics.getAnalytics(7);
+  expect(current).toEqual({ views: 1, visitors: 1, calls: 1, orders: 2 });
+  expect(channels).toEqual([
+    { source: "google-ads / tv", visitors: 1, calls: 1, forms: 1, orders: 1 },
+    { source: null, visitors: 0, calls: 0, forms: 0, orders: 1 },
+  ]);
 });
 
 test("drops yesterday's salt and never stores the address", async () => {
@@ -260,6 +277,8 @@ test("recognises sources, devices and robots", () => {
   expect(analytics.sourceOf("", "https://www.google.com/search?q=x", own)).toBe("google.com");
   expect(analytics.sourceOf("Flyer", "https://google.com", own)).toBe("flyer");
   expect(analytics.sourceOf("<b>", "", own)).toBe("");
+  expect(analytics.sourceOf("google-ads", "", own, "TV")).toBe("google-ads / tv");
+  expect(analytics.sourceOf("kijiji", "", own, "<b>")).toBe("kijiji");
   expect(analytics.sourceOf("", "https://handycore.co/privacy", own)).toBeNull();
   expect(analytics.deviceOf(phone)).toBe("mobile");
   expect(analytics.deviceOf("Mozilla/5.0 (Windows NT 10.0) Chrome/130")).toBe("desktop");

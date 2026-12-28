@@ -9,6 +9,7 @@ import {
 } from "@/lib/order-catalog";
 import { blobToDataUrl } from "@/lib/compress-image";
 import { business } from "@/lib/content";
+import { getArrival, trackAction } from "@/lib/track";
 
 export type OrderStep = "task" | "configure" | "details" | "summary";
 export type SubmitStatus = "idle" | "submitting" | "success" | "error";
@@ -143,6 +144,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   // Opening picks the job but keeps whatever the customer already typed, so a
   // form closed by accident comes back filled in.
   const openOrder = React.useCallback((slug: string) => {
+    trackAction("form");
     const category = getCategory(slug) ?? null;
     setState((s) => ({
       ...s,
@@ -157,6 +159,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openCustom = React.useCallback(() => {
+    trackAction("form");
     setState((s) => ({
       ...s,
       ...reopened(s),
@@ -300,6 +303,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         timeFrom: snapshot.timeFrom,
         timeTo: snapshot.timeTo,
         photos: photoPayload,
+        arrival: getArrival(),
         hp: honeypotRef.current?.value ?? "",
       };
 

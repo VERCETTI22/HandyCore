@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/order/route";
 import { overrideDatabase, type Db } from "@/lib/server/db";
+import { orders } from "@/lib/server/schema";
+import { startDatabase } from "./database";
 
 /** Which outside services the order reached. */
 let calls: string[];
@@ -26,7 +28,7 @@ afterEach(() => {
 });
 
 let ip = 0;
-const order = () =>
+const order = (extra = {}) =>
   POST(
     new Request("http://localhost/api/order", {
       method: "POST",
@@ -38,6 +40,7 @@ const order = () =>
         phone: "6135550100",
         email: "client@example.com",
         address: "1 Example St, Ottawa",
+        ...extra,
       }),
     }),
   );
@@ -62,4 +65,14 @@ test("an order nobody received is never reported as sent", async () => {
   vi.stubEnv("RESEND_API_KEY", "");
   vi.stubEnv("TELEGRAM_BOT_TOKEN", "");
   expect((await order()).status).toBe(502);
+});
+
+test("saves what brought the customer, and accepts an order without it", async () => {
+  const db = await startDatabase();
+  const arrival = { utm: "google-ads", campaign: "tv", referrer: "https://www.google.com/" };
+  for (const extra of [{ arrival }, { arrival: "junk" }, {}]) {
+    expect((await order(extra)).status).toBe(200);
+  }
+  const saved = await db.select({ source: orders.source }).from(orders).orderBy(orders.number);
+  expect(saved.map((o) => o.source)).toEqual(["google-ads / tv", null, null]);
 });
