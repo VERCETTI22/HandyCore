@@ -35,6 +35,12 @@ const projects: Project[] = [
     before: "/projects/3-before.jpg",
     after: "/projects/3-after.jpg",
   },
+  {
+    title: "Two-door cabinet assembled",
+    tag: "Furniture Assembly",
+    before: "/projects/5-before.jpg",
+    after: "/projects/5-after.jpg",
+  },
 ];
 
 export function BeforeAfter() {
@@ -59,7 +65,12 @@ export function BeforeAfter() {
 
         <div className="mx-auto mt-14 grid max-w-5xl gap-5 sm:gap-6 lg:grid-cols-2">
           {projects.map((project, i) => (
-            <Reveal key={project.title} delay={i % 2}>
+            <Reveal
+              key={project.title}
+              delay={i % 2}
+              // an unpaired last card keeps its column width and sits centred
+              className="lg:last:odd:col-span-2 lg:last:odd:mx-auto lg:last:odd:w-[calc(50%-0.75rem)]"
+            >
               <article className="flex h-full flex-col overflow-hidden rounded-3xl bg-ink-800 ring-1 ring-white/10">
                 <div className="grid grid-cols-2 gap-[3px]">
                   <ProjectImage
