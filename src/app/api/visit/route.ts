@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import * as z from "zod";
+import { DOOR_COOKIE } from "@/lib/server/admin-door";
 import { isBot, recordVisit, sourceOf } from "@/lib/server/analytics";
 import { SESSION_COOKIE } from "@/lib/server/auth";
 import { hasDatabase } from "@/lib/server/db";
@@ -20,13 +21,15 @@ export async function POST(request: Request) {
   const userAgent = headers.get("user-agent") ?? "";
   if (!hasDatabase() || isBot(userAgent)) return done();
   if (headers.get("sec-fetch-site") !== "same-origin") return done();
-  if ((await cookies()).has(SESSION_COOKIE)) return done(); // don't count ourselves
+  const jar = await cookies();
+  if (jar.has(SESSION_COOKIE) || jar.has(DOOR_COOKIE)) return done(); // don't count ourselves
 
   try {
     const raw = await request.text();
     if (raw.length > 3000) return done();
     const body = visit.safeParse(JSON.parse(raw));
     if (!body.success) return done();
+    if (/^\/admin(\/|$)/.test(body.data.path)) return done(); // someone guessing addresses
     const ip = clientIp(headers);
     if (!(await withinRateLimit(`visit:${ip}`, 120, 600))) return done();
     await recordVisit({

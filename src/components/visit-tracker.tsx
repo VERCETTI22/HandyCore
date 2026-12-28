@@ -3,14 +3,14 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 
-/** Reports page views of the public site to our own /api/visit. No cookies. */
+/** Reports page views of the public site to our own /api/visit, which decides what counts. No cookies. */
 export function VisitTracker() {
   const pathname = usePathname();
   const first = React.useRef(true);
   const last = React.useRef("");
 
   React.useEffect(() => {
-    if (pathname.startsWith("/admin") || last.current === pathname) return;
+    if (last.current === pathname) return;
     last.current = pathname;
     // the referrer and campaign tag describe the arrival, not later clicks
     const arrival = first.current;

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import * as z from "zod";
 import type { FormState } from "@/lib/admin/form-state";
+import { requireDoor, setDoorCookie } from "@/lib/server/admin-door";
 import { sendAccessLink } from "@/lib/server/admin-mail";
 import {
   adminForLink,
@@ -28,6 +29,7 @@ const credentials = z.object({
 });
 
 export async function login(_: FormState, data: FormData): Promise<FormState> {
+  await requireDoor();
   const wrong = { ok: false, message: "Неверный email или пароль." };
   const parsed = credentials.safeParse(Object.fromEntries(data));
   if (!parsed.success) return wrong;
@@ -45,10 +47,12 @@ export async function login(_: FormState, data: FormData): Promise<FormState> {
   const adminId = await checkCredentials(email, parsed.data.password);
   if (!adminId) return wrong;
   await setSessionCookie(await createSession(adminId));
+  await setDoorCookie();
   redirect("/admin");
 }
 
 export async function requestAccessLink(_: FormState, data: FormData): Promise<FormState> {
+  await requireDoor();
   const parsed = z.email().max(160).safeParse(data.get("email"));
   if (!parsed.success) return { ok: false, message: "Проверьте email." };
 
@@ -89,6 +93,7 @@ export async function setPassword(_: FormState, data: FormData): Promise<FormSta
   const adminId = await redeemAccessToken(token, password);
   if (!adminId) return { ok: false, message: "Ссылка больше не работает. Запросите новую." };
   await setSessionCookie(await createSession(adminId));
+  await setDoorCookie();
   redirect("/admin");
 }
 

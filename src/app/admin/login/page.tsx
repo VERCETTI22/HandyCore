@@ -4,12 +4,14 @@ import { redirect } from "next/navigation";
 import { AuthCard } from "@/components/admin/auth-card";
 import { ActionForm, SubmitButton } from "@/components/admin/form";
 import { Field, inputClass } from "@/components/admin/ui";
+import { requireDoor } from "@/lib/server/admin-door";
 import { getCurrentAdmin } from "@/lib/server/auth";
 import { login } from "../actions/auth";
 
 export const metadata: Metadata = { title: "Вход" };
 
 export default async function LoginPage() {
+  await requireDoor();
   if (await getCurrentAdmin()) redirect("/admin");
   return (
     <AuthCard title="Вход в админку">

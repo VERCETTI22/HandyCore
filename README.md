@@ -31,7 +31,9 @@ orders still go out by email and Telegram.
 1. Set the variables described in [`.env.example`](.env.example).
 2. The production build on Vercel creates and updates the tables. Elsewhere run
    `DATABASE_URL=… npm run db:migrate`.
-3. Open `/admin/access`, enter the address from `ADMIN_OWNER_EMAIL` and follow
+3. Open `/admin/enter/<ADMIN_ENTRY_KEY>` once in each browser. Until then every
+   `/admin` address answers with the ordinary 404 page.
+4. Follow **Первый вход или забыли пароль?**, enter the address from `ADMIN_OWNER_EMAIL` and follow
    the link in the email to choose a password. Invite other admins from
    **Команда**.
 
@@ -40,6 +42,7 @@ npm test             # unit and database tests, no setup needed
 npm run db:generate  # after editing src/lib/server/schema.ts
 ```
 
+- `src/proxy.ts` only hides the panel. It is not the access check.
 - Every page, action and route in `src/app/admin` calls `requireAdmin()` or
   `requireOwner()` itself. A layout does not protect the pages inside it.
 - An issued invoice is frozen: its number, totals and seller details never
