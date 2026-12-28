@@ -29,29 +29,11 @@ const projects: Project[] = [
     review: { quote: "Great", name: "Neel", initial: "N" },
   },
   {
-    title: "Exterior light fixture replaced",
-    tag: "Lighting",
-    before: "/projects/2-before.jpg",
-    after: "/projects/2-after.jpg",
-    review: { quote: "Awesome 👍", name: "Sandra", initial: "S" },
-  },
-  {
     // no written feedback left for this job — photos speak for themselves
     title: "Floating shelves installed",
     tag: "Shelving",
     before: "/projects/3-before.jpg",
     after: "/projects/3-after.jpg",
-  },
-  {
-    title: "Hardwired smoke & CO alarm",
-    tag: "General Repairs",
-    before: "/projects/4-before.jpg",
-    after: "/projects/4-after.jpg",
-    review: {
-      quote: "Conscientious, polite, communicative, adaptable.",
-      name: "Danl",
-      initial: "D",
-    },
   },
 ];
 
