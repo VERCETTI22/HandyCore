@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, X, Phone } from "lucide-react";
+import { Mail, Menu, X, Phone, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -67,8 +67,20 @@ export function Navbar() {
           </ul>
         </nav>
 
-        {/* right — CTA + mobile toggle */}
-        <div className="flex items-center justify-self-end gap-2">
+        {/* right — call, email, CTA + mobile toggle */}
+        <div className="flex items-center justify-self-end sm:gap-2">
+          <IconLink
+            href={business.phoneHref}
+            label={`Call ${business.phoneDisplay}`}
+            icon={Phone}
+          />
+          {/* the narrowest phones have no room for it; the menu has it too */}
+          <IconLink
+            href={`mailto:${business.email}`}
+            label={`Email ${business.email}`}
+            icon={Mail}
+            className="max-[359px]:hidden"
+          />
           <Button
             size="md"
             className="hidden sm:inline-flex"
@@ -132,11 +144,41 @@ export function Navbar() {
                   <Phone className="h-4 w-4" />
                   {business.phoneDisplay}
                 </Button>
+                <Button href={`mailto:${business.email}`} variant="outline" size="lg">
+                  <Mail className="h-4 w-4" />
+                  {business.email}
+                </Button>
               </div>
             </Container>
           </motion.div>
         )}
       </AnimatePresence>
     </header>
+  );
+}
+
+function IconLink({
+  href,
+  label,
+  icon: Icon,
+  className,
+}: {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  className?: string;
+}) {
+  return (
+    <a
+      href={href}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-brand-tint hover:text-brand-700 sm:ring-1 sm:ring-inset sm:ring-line-strong sm:hover:ring-brand",
+        className,
+      )}
+    >
+      <Icon className="h-5 w-5" strokeWidth={1.8} />
+    </a>
   );
 }
